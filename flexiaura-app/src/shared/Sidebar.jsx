@@ -1,0 +1,152 @@
+
+import { useState } from "react";
+import {
+  Sparkles,
+  Plus,
+  MessageCircle,
+  History,
+  PanelRight,
+  Settings,
+  ChevronDown,
+  User,
+} from "lucide-react";
+
+function Sidebar({
+  handleNewChat,
+  showHistory,
+  setShowHistory,
+  onOpenSettings,
+  showWorkspacePanel,
+  onToggleWorkspace,
+}) {
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+
+  const openSettings = () => {
+    setShowProfileMenu(false);
+    onOpenSettings();
+  };
+
+  return (
+    <aside className="sidebar">
+
+      <div className="brand">
+        <div className="brand-icon">
+          <Sparkles size={22} />
+        </div>
+        <span>FlexiAura</span>
+      </div>
+
+      <button className="new-chat" onClick={handleNewChat}>
+        <Plus size={18} />
+        New conversation
+      </button>
+
+      <div className="nav-section">
+        <p className="section-label">WORKSPACE</p>
+
+        <div
+          className={`nav-item ${!showHistory ? "active" : ""}`}
+          onClick={() => setShowHistory(false)}
+          style={{ cursor: "pointer" }}
+        >
+          <MessageCircle size={19} />
+          <span>Assistant</span>
+        </div>
+
+        <div
+          className={`nav-item ${showHistory ? "active" : ""}`}
+          onClick={() => setShowHistory(true)}
+          style={{ cursor: "pointer" }}
+        >
+          <History size={19} />
+          <span>History</span>
+        </div>
+
+        <div
+          className={`nav-item ${showWorkspacePanel ? "active" : ""}`}
+          onClick={onToggleWorkspace}
+          style={{ cursor: "pointer" }}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onToggleWorkspace();
+            }
+          }}
+        >
+          <PanelRight size={19} />
+          <span>Workspace</span>
+        </div>
+      </div>
+
+      <div className="sidebar-bottom">
+
+        <div
+          className="nav-item"
+          onClick={onOpenSettings}
+          style={{ cursor: "pointer" }}
+        >
+          <Settings size={19} />
+          <span>Settings</span>
+        </div>
+
+        <div className="profile-wrapper">
+
+          <button
+            className="profile profile-trigger"
+            type="button"
+            onClick={() =>
+              setShowProfileMenu((previous) => !previous)
+            }
+            aria-expanded={showProfileMenu}
+          >
+            <div className="profile-avatar">S</div>
+
+            <div className="profile-info">
+              <h4>My Workspace</h4>
+              <p>Personal assistant</p>
+            </div>
+
+            <ChevronDown
+              size={16}
+              className={`profile-chevron ${
+                showProfileMenu ? "open" : ""
+              }`}
+            />
+          </button>
+
+          {showProfileMenu && (
+            <div className="profile-dropdown">
+
+              <div className="profile-dropdown-header">
+                <User size={17} />
+                <div>
+                  <strong>My Workspace</strong>
+                  <span>Personal assistant</span>
+                </div>
+              </div>
+
+              <div className="profile-dropdown-divider" />
+
+              <button
+                type="button"
+                className="profile-dropdown-item"
+                onClick={openSettings}
+              >
+                <Settings size={17} />
+                <span>Settings</span>
+              </button>
+
+            </div>
+          )}
+
+        </div>
+
+      </div>
+
+    </aside>
+  );
+}
+
+export default Sidebar;

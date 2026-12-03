@@ -1,0 +1,147 @@
+
+.pixel-cat-wrapper {
+  position: relative;
+  width: 190px;
+  height: 190px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pixel-cat-art {
+  width: 145px;
+  height: 145px;
+  overflow: visible;
+  filter: drop-shadow(0 0 12px #8960e9);
+  animation: catIdle 3s ease-in-out infinite;
+}
+
+.cat-tail {
+  transform-box: view-box;
+  transform-origin: 104px 55px;
+  animation: tailMove 2s ease-in-out infinite;
+}
+
+.cat-shadow {
+  position: absolute;
+  bottom: 18px;
+  width: 75px;
+  height: 9px;
+  background: #7955ce;
+  opacity: 0.25;
+  filter: blur(10px);
+  border-radius: 50%;
+  animation: shadowPulse 3s ease-in-out infinite;
+}
+
+@keyframes catIdle {
+  0%, 100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes tailMove {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes shadowPulse {
+  0%, 100% {
+    transform: scaleX(1);
+  }
+
+  50% {
+    transform: scaleX(0.8);
+  }
+}
+
+/* State animations */
+
+.pixel-cat-wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Idle */
+.pixel-cat-wrapper.idle .pixel-cat-art {
+  animation: catIdle 3s ease-in-out infinite;
+}
+
+/* Listening */
+.pixel-cat-wrapper.listening .pixel-cat-art {
+  animation: catListen 0.7s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 18px #36d9ff);
+}
+
+/* Thinking */
+.pixel-cat-wrapper.thinking .pixel-cat-art {
+  animation: catThink 1s ease-in-out infinite;
+  filter: drop-shadow(0 0 18px #a477ff);
+}
+
+/* Speaking */
+.pixel-cat-wrapper.speaking .pixel-cat-art {
+  animation: catSpeak 0.35s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 20px #b69aff);
+}
+
+/* Sleeping */
+.pixel-cat-wrapper.sleeping .pixel-cat-art {
+  animation: catSleep 3s ease-in-out infinite;
+  filter: drop-shadow(0 0 8px #62538b);
+}
+
+@keyframes catListen {
+  from { transform: translateY(0) scale(1); }
+  to { transform: translateY(-5px) scale(1.04); }
+}
+
+@keyframes catThink {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-5deg) translateY(-4px); }
+}
+
+@keyframes catSpeak {
+  from { transform: translateY(0) scale(1); }
+  to { transform: translateY(-4px) scale(1.05); }
+}
+
+@keyframes catSleep {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(0.94); }
+}
+
+.cat-state-indicator {
+  min-height: 22px;
+  margin-top: 5px;
+  color: #b69aff;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.pixel-cat-wrapper.listening .cat-state-indicator {
+  color: #36d9ff;
+}
+
+.cat-status {
+  color: #b9a9dc;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-cat-art,
+  .cat-tail,
+  .cat-shadow {
+    animation: none !important;
+  }
+}
