@@ -1,7 +1,9 @@
 import {
   selectFolder,
   getDirectoryContents,
-  approveDirectory
+  approveDirectory,
+  revokeDirectory,
+  openFile
 } from "./features/system-control/services/fileService.js";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -98,6 +100,7 @@ function App() {
   const [files, setFiles] = useState([]);
   const [fileManagerError, setFileManagerError] = useState("");
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
+  const [approvedRoot, setApprovedRoot] = useState("");
 
   async function handleSelectFolder() {
     try {
@@ -115,6 +118,10 @@ function App() {
       const approvedPath = await approveDirectory(folderPath);
 
       const contents = await getDirectoryContents(approvedPath);
+
+      setApprovedRoot(approvedPath);
+      setSelectedFolder(approvedPath);
+      setFiles(contents);
 
       setSelectedFolder(folderPath);
       setFiles(contents);
@@ -143,20 +150,52 @@ function App() {
   }
 
   async function navigateBack() {
-    if (!selectedFolder) return;
+    if (!selectedFolder || !approvedRoot) return;
 
-    const parentPath = selectedFolder.replace(/[\\/]+$/, "");
+    const currentPath = selectedFolder.replace(/[\\/]+$/, "");
+    const rootPath = approvedRoot.replace(/[\\/]+$/, "");
+
+    // Prevent navigation outside the approved folder
+    if (currentPath.toLowerCase() === rootPath.toLowerCase()) {
+      return;
+    }
 
     const lastSeparator = Math.max(
-      parentPath.lastIndexOf("\\"),
-      parentPath.lastIndexOf("/")
+      currentPath.lastIndexOf("\\"),
+      currentPath.lastIndexOf("/")
     );
 
     if (lastSeparator < 0) return;
 
-    const parent = parentPath.substring(0, lastSeparator) || parentPath.substring(0, 1);
+    const parentPath = currentPath.substring(0, lastSeparator);
 
-    await navigateToFolder(parent);
+    await navigateToFolder(parentPath);
+  }
+
+  async function handleRevokeDirectory() {
+    if (!approvedRoot) return;
+
+    try {
+      setFileManagerError("");
+
+      await revokeDirectory(approvedRoot);
+
+      setApprovedRoot("");
+      setSelectedFolder("");
+      setFiles([]);
+    } catch (error) {
+      setFileManagerError(String(error));
+    }
+  }
+
+  async function handleOpenFile(path) {
+    try {
+      setFileManagerError("");
+
+      await openFile(path);
+    } catch (error) {
+      setFileManagerError(String(error));
+    }
   }
 
   return (
@@ -302,11 +341,30 @@ function App() {
 
         {selectedFolder && (
           <div>
-            <button onClick={navigateBack}>
+            <p>
+              <strong>Approved Folder:</strong> {approvedRoot}
+            </p>
+
+            <p>
+              <strong>Current Location:</strong> {selectedFolder}
+            </p>
+
+            <button
+              onClick={navigateBack}
+              disabled={
+                selectedFolder.replace(/[\\/]+$/, "").toLowerCase() ===
+                approvedRoot.replace(/[\\/]+$/, "").toLowerCase()
+              }
+            >
               ← Back
             </button>
 
-            <p>Current Location: {selectedFolder}</p>
+            <button
+              onClick={handleRevokeDirectory}
+              disabled={!approvedRoot}
+            >
+              Revoke Folder Access
+            </button>
           </div>
         )}
 
@@ -328,13 +386,18 @@ function App() {
                 <p>
                   {file.isDirectory ? "📁" : "📄"}{" "}
 
-                  {file.isDirectory ? (
-                    <button onClick={() => navigateToFolder(file.path)}>
-                      {file.name}
-                    </button>
-                  ) : (
-                    file.name
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (file.isDirectory) {
+                        navigateToFolder(file.path);
+                      } else {
+                        handleOpenFile(file.path);
+                      }
+                    }}
+                  >
+                    {file.name}
+                  </button>
                 </p>
 
                 {!file.isDirectory && (

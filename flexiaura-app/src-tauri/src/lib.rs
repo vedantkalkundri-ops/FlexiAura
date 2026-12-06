@@ -5,6 +5,7 @@ mod commands {
     pub mod applications;
     pub mod files;
     pub mod permissions;
+    pub mod file_open;
 }
 
 mod models {
@@ -21,6 +22,7 @@ mod services {
     pub mod application_service;
     pub mod file_service;
     pub mod permission_service;
+    pub mod file_open_service;
 }
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -45,7 +47,9 @@ pub fn run() {
             commands::cpu::get_cpu_info,
             commands::applications::launch_application,
             commands::files::list_directory,
-            commands::permissions::approve_directory
+            commands::permissions::approve_directory,
+            commands::permissions::revoke_directory,
+            commands::file_open::open_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
