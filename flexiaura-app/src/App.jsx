@@ -1,7 +1,9 @@
 import {
   selectFolder,
   getDirectoryContents,
-  approveDirectory
+  approveDirectory,
+  revokeDirectory,
+  openFile
 } from "./features/system-control/services/fileService.js";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -11,6 +13,11 @@ import "./App.css";
 import { getMemoryInfo } from "./features/system-control/services/memoryService";
 import { getCpuInfo } from "./features/system-control/services/cpuService";
 import { launchApplication } from "./features/system-control/services/applicationService";
+import {
+  captureScreen,
+  setScreenCapturePermission
+} from "./features/screen-vision/services/screenVisionService.js";
+import { convertFileSrc } from "@tauri-apps/api/core";
 
 function App() {
   //System info and Greet
@@ -99,6 +106,7 @@ function App() {
   const [files, setFiles] = useState([]);
   const [fileManagerError, setFileManagerError] = useState("");
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
+  const [approvedRoot, setApprovedRoot] = useState("");
 
   async function handleSelectFolder() {
     try {
@@ -116,6 +124,10 @@ function App() {
       const approvedPath = await approveDirectory(folderPath);
 
       const contents = await getDirectoryContents(approvedPath);
+
+      setApprovedRoot(approvedPath);
+      setSelectedFolder(approvedPath);
+      setFiles(contents);
 
       setSelectedFolder(folderPath);
       setFiles(contents);
@@ -144,21 +156,114 @@ function App() {
   }
 
   async function navigateBack() {
-    if (!selectedFolder) return;
+    if (!selectedFolder || !approvedRoot) return;
 
-    const parentPath = selectedFolder.replace(/[\\/]+$/, "");
+    const currentPath = selectedFolder.replace(/[\\/]+$/, "");
+    const rootPath = approvedRoot.replace(/[\\/]+$/, "");
+
+    // Prevent navigation outside the approved folder
+    if (currentPath.toLowerCase() === rootPath.toLowerCase()) {
+      return;
+    }
 
     const lastSeparator = Math.max(
-      parentPath.lastIndexOf("\\"),
-      parentPath.lastIndexOf("/")
+      currentPath.lastIndexOf("\\"),
+      currentPath.lastIndexOf("/")
     );
 
     if (lastSeparator < 0) return;
 
-    const parent = parentPath.substring(0, lastSeparator) || parentPath.substring(0, 1);
+    const parentPath = currentPath.substring(0, lastSeparator);
 
-    await navigateToFolder(parent);
+    await navigateToFolder(parentPath);
   }
+
+  async function handleRevokeDirectory() {
+    if (!approvedRoot) return;
+
+    try {
+      setFileManagerError("");
+
+      await revokeDirectory(approvedRoot);
+
+      setApprovedRoot("");
+      setSelectedFolder("");
+      setFiles([]);
+    } catch (error) {
+      setFileManagerError(String(error));
+    }
+  }
+
+  async function handleOpenFile(path) {
+    try {
+      setFileManagerError("");
+
+      await openFile(path);
+    } catch (error) {
+      setFileManagerError(String(error));
+    }
+  }
+
+  // Screen Vision
+  const [screenCaptureInfo, setScreenCaptureInfo] = useState(null);
+  const [screenCaptureError, setScreenCaptureError] = useState("");
+  const [isCapturingScreen, setIsCapturingScreen] = useState(false);
+
+  async function handleCaptureScreen() {
+    try {
+      setScreenCaptureError("");
+      setIsCapturingScreen(true);
+      setScreenCaptureInfo(null);
+
+      const result = await captureScreen();
+
+      setScreenCaptureInfo(result);
+      setScreenPreviewUrl(convertFileSrc(result.imagePath));
+    } catch (error) {
+      setScreenCaptureError(String(error));
+    } finally {
+      setIsCapturingScreen(false);
+    }
+  }
+
+  //capture display
+  const [screenPreviewUrl, setScreenPreviewUrl] = useState("");
+
+  const [screenPermission, setScreenPermission] = useState(false);
+
+  async function handleScreenPermission(enabled) {
+    try {
+      setScreenCaptureError("");
+
+      const result = await setScreenCapturePermission(enabled);
+
+      setScreenPermission(result);
+
+      if (!result) {
+        setScreenCaptureInfo(null);
+        setScreenPreviewUrl("");
+      }
+    } catch (error) {
+      setScreenCaptureError(String(error));
+    }
+  }
+
+  useEffect(() => {
+    async function syncScreenPermission() {
+      try {
+        const permission = await getScreenCapturePermission();
+        setScreenPermission(permission);
+      } catch (error) {
+        console.error(
+          "Failed to sync screen permission:",
+          error
+        );
+        setScreenPermission(false);
+      }
+    }
+
+    syncScreenPermission();
+  }, []);
 
   return (
     <main className="container">
@@ -309,11 +414,30 @@ function App() {
 
         {selectedFolder && (
           <div>
-            <button onClick={navigateBack}>
+            <p>
+              <strong>Approved Folder:</strong> {approvedRoot}
+            </p>
+
+            <p>
+              <strong>Current Location:</strong> {selectedFolder}
+            </p>
+
+            <button
+              onClick={navigateBack}
+              disabled={
+                selectedFolder.replace(/[\\/]+$/, "").toLowerCase() ===
+                approvedRoot.replace(/[\\/]+$/, "").toLowerCase()
+              }
+            >
               ← Back
             </button>
 
-            <p>Current Location: {selectedFolder}</p>
+            <button
+              onClick={handleRevokeDirectory}
+              disabled={!approvedRoot}
+            >
+              Revoke Folder Access
+            </button>
           </div>
         )}
 
@@ -335,13 +459,18 @@ function App() {
                 <p>
                   {file.isDirectory ? "📁" : "📄"}{" "}
 
-                  {file.isDirectory ? (
-                    <button onClick={() => navigateToFolder(file.path)}>
-                      {file.name}
-                    </button>
-                  ) : (
-                    file.name
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (file.isDirectory) {
+                        navigateToFolder(file.path);
+                      } else {
+                        handleOpenFile(file.path);
+                      }
+                    }}
+                  >
+                    {file.name}
+                  </button>
                 </p>
 
                 {!file.isDirectory && (
@@ -360,6 +489,77 @@ function App() {
 
         {fileManagerError && (
           <p>Error: {fileManagerError}</p>
+        )}
+      </section>
+
+      <hr />
+
+      {/* SCREEN VISION */}
+
+      <section>
+        <h2>Screen Vision</h2>
+
+        <p>Capture your primary monitor when requested.</p>
+        <p>
+          Screen Capture Permission:{" "}
+          {screenPermission ? "Enabled" : "Disabled"}
+        </p>
+
+        <button
+          onClick={() => handleScreenPermission(true)}
+          disabled={screenPermission}
+        >
+          Enable Screen Capture
+        </button>
+
+        <button
+          onClick={() => handleScreenPermission(false)}
+          disabled={!screenPermission}
+        >
+          Disable Screen Capture
+        </button>
+
+        <button
+          onClick={handleCaptureScreen}
+          disabled={!screenPermission || isCapturingScreen}
+        >
+          {isCapturingScreen ? "Capturing..." : "Capture Screen"}
+        </button>
+
+        {screenCaptureInfo && (
+          <div>
+            <h3>Screenshot Captured Successfully</h3>
+
+            <p>
+              Image Path: {screenCaptureInfo.imagePath}
+            </p>
+
+            <p>
+              Resolution: {screenCaptureInfo.width} × {screenCaptureInfo.height}
+            </p>
+          </div>
+        )}
+
+        {screenPreviewUrl && (
+          <div>
+            <h3>Screenshot Preview</h3>
+
+            <img
+              src={screenPreviewUrl}
+              alt="Captured screen preview"
+              style={{
+                width: "100%",
+                maxWidth: "900px",
+                height: "auto",
+                border: "1px solid #555",
+                borderRadius: "8px"
+              }}
+            />
+          </div>
+        )}
+
+        {screenCaptureError && (
+          <p>Error: {screenCaptureError}</p>
         )}
       </section>
 

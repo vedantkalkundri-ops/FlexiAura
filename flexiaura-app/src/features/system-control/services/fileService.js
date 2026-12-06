@@ -34,3 +34,21 @@ export async function approveDirectory(path) {
     throw error;
   }
 }
+
+export async function revokeDirectory(path) {
+  try {
+    return await invoke("revoke_directory", { path });
+  } catch (error) {
+    console.error("Directory revocation failed:", error);
+    throw error;
+  }
+}
+
+export async function openFile(path) {
+  try {
+    return await invoke("open_file", { path });
+  } catch (error) {
+    console.error("File opening failed:", error);
+    throw error;
+  }
+}
