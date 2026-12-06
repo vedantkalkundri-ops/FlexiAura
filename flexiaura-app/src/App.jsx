@@ -12,6 +12,11 @@ import "./App.css";
 import { getMemoryInfo } from "./features/system-control/services/memoryService";
 import { getCpuInfo } from "./features/system-control/services/cpuService";
 import { launchApplication } from "./features/system-control/services/applicationService";
+import {
+  captureScreen,
+  setScreenCapturePermission
+} from "./features/screen-vision/services/screenVisionService.js";
+import { convertFileSrc } from "@tauri-apps/api/core";
 
 function App() {
   //System info and Greet
@@ -197,6 +202,67 @@ function App() {
       setFileManagerError(String(error));
     }
   }
+
+  // Screen Vision
+  const [screenCaptureInfo, setScreenCaptureInfo] = useState(null);
+  const [screenCaptureError, setScreenCaptureError] = useState("");
+  const [isCapturingScreen, setIsCapturingScreen] = useState(false);
+
+  async function handleCaptureScreen() {
+    try {
+      setScreenCaptureError("");
+      setIsCapturingScreen(true);
+      setScreenCaptureInfo(null);
+
+      const result = await captureScreen();
+
+      setScreenCaptureInfo(result);
+      setScreenPreviewUrl(convertFileSrc(result.imagePath));
+    } catch (error) {
+      setScreenCaptureError(String(error));
+    } finally {
+      setIsCapturingScreen(false);
+    }
+  }
+
+  //capture display
+  const [screenPreviewUrl, setScreenPreviewUrl] = useState("");
+
+  const [screenPermission, setScreenPermission] = useState(false);
+
+  async function handleScreenPermission(enabled) {
+    try {
+      setScreenCaptureError("");
+
+      const result = await setScreenCapturePermission(enabled);
+
+      setScreenPermission(result);
+
+      if (!result) {
+        setScreenCaptureInfo(null);
+        setScreenPreviewUrl("");
+      }
+    } catch (error) {
+      setScreenCaptureError(String(error));
+    }
+  }
+
+  useEffect(() => {
+    async function syncScreenPermission() {
+      try {
+        const permission = await getScreenCapturePermission();
+        setScreenPermission(permission);
+      } catch (error) {
+        console.error(
+          "Failed to sync screen permission:",
+          error
+        );
+        setScreenPermission(false);
+      }
+    }
+
+    syncScreenPermission();
+  }, []);
 
   return (
     <main className="container">
@@ -416,6 +482,77 @@ function App() {
 
         {fileManagerError && (
           <p>Error: {fileManagerError}</p>
+        )}
+      </section>
+
+      <hr />
+
+      {/* SCREEN VISION */}
+
+      <section>
+        <h2>Screen Vision</h2>
+
+        <p>Capture your primary monitor when requested.</p>
+        <p>
+          Screen Capture Permission:{" "}
+          {screenPermission ? "Enabled" : "Disabled"}
+        </p>
+
+        <button
+          onClick={() => handleScreenPermission(true)}
+          disabled={screenPermission}
+        >
+          Enable Screen Capture
+        </button>
+
+        <button
+          onClick={() => handleScreenPermission(false)}
+          disabled={!screenPermission}
+        >
+          Disable Screen Capture
+        </button>
+
+        <button
+          onClick={handleCaptureScreen}
+          disabled={!screenPermission || isCapturingScreen}
+        >
+          {isCapturingScreen ? "Capturing..." : "Capture Screen"}
+        </button>
+
+        {screenCaptureInfo && (
+          <div>
+            <h3>Screenshot Captured Successfully</h3>
+
+            <p>
+              Image Path: {screenCaptureInfo.imagePath}
+            </p>
+
+            <p>
+              Resolution: {screenCaptureInfo.width} × {screenCaptureInfo.height}
+            </p>
+          </div>
+        )}
+
+        {screenPreviewUrl && (
+          <div>
+            <h3>Screenshot Preview</h3>
+
+            <img
+              src={screenPreviewUrl}
+              alt="Captured screen preview"
+              style={{
+                width: "100%",
+                maxWidth: "900px",
+                height: "auto",
+                border: "1px solid #555",
+                borderRadius: "8px"
+              }}
+            />
+          </div>
+        )}
+
+        {screenCaptureError && (
+          <p>Error: {screenCaptureError}</p>
         )}
       </section>
 
