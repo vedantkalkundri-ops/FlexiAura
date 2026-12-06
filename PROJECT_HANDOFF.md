@@ -1,6 +1,6 @@
 # FlexiAura — Project Handoff
 
-> Updated: 2026-11-23 (Asia/Calcutta)
+> Updated: 2026-12-06 (Asia/Calcutta)
 > Source of product requirements: the user-provided PRD v2.0, reproduced in full below.
 > This progress snapshot is based on repository files and Git history at the date above. Planned requirements are not evidence of implemented features.
 
@@ -14,14 +14,19 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 
 - Desktop shell: Tauri 2 with a single 800 x 600 window (`flexiaura-app/src-tauri/tauri.conf.json`).
 - Frontend: React 19 and Vite using JavaScript modules (`flexiaura-app/package.json`).
-- Rust/Tauri commands registered in `src-tauri/src/lib.rs`: `greet`, `get_system_info`, `get_memory_info`, and `get_cpu_info`.
+- Rust/Tauri commands registered in `src-tauri/src/lib.rs`: `greet`, system/memory/CPU queries, allowlisted application launch, directory listing and access management, file opening, and screen capture/permission commands.
 - System information flow: React calls a frontend service, which invokes Rust and displays OS, architecture, hostname, and app status.
 - Memory flow: Rust uses `sysinfo` to collect total, used, and available memory and calculates a usage percentage. The frontend service invokes the command, and `App.jsx` displays RAM values in GB and percent.
 - CPU flow: Rust uses `sysinfo` to read processor name, average per-core usage, logical processor count, and frequency. The Tauri command and frontend invocation service are wired into `App.jsx`, which displays these values and errors. The UI fetches CPU and RAM information on startup and refreshes them every two seconds; manual refresh buttons are also present.
 - The greet form remains a Rust/React connectivity demo.
-- Tauri default capability grants core and opener defaults.
+- File manager: user-selected folders can be approved, browsed, revoked, and files opened.
+- Application control: the UI offers Notepad and Calculator launch buttons through the Rust application service.
+- Screen capture: the UI exposes an in-memory permission toggle, user-triggered primary-monitor capture, and image preview. Rust saves captures in the app cache, removes older captures after a new capture, and cleans captures when permission is revoked or the app exits. This is capture plumbing only; no vision model or screen analysis is connected.
+- Tauri default capability grants core, opener, and dialog-open permissions.
 
 ### In progress / integration gaps
+
+- Screen permission sync in `App.jsx` calls `getScreenCapturePermission()` without importing it from `screenVisionService.js`; this is a frontend integration error.
 
 - CPU and RAM monitoring are visible in the developer test page and auto-refresh every two seconds. Loading states and stale-request handling are not implemented.
 - `cpu_service.rs` blocks its command thread for 500 ms between CPU refreshes to obtain a usage measurement. Since the UI polls CPU and RAM every two seconds, consider whether the blocking measurement and polling interval are appropriate for responsiveness and resource use.
@@ -29,13 +34,13 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 
 ### Not implemented in the inspected source
 
-No pixel cat UI/animation, small floating transparent window behavior, drag-to-move behavior, chat UI, AI provider/backend, voice input/output, conversation persistence, file manager, screen capture/vision, action confirmation/permissions, settings UI, or contextual panels were found. Treat those as PRD requirements and roadmap items, not completed features.
+No pixel cat UI/animation, small floating transparent window behavior, drag-to-move behavior, AI provider/backend, voice input/output, conversation persistence, AI-powered screen analysis, action confirmation/permissions, settings UI, or contextual panels were found. The source includes basic file browsing, application launch buttons, and user-triggered screen capture; those do not imply the broader PRD features are complete. Treat those as PRD requirements and roadmap items, not completed features.
 
 ### Repository and recent history
 
 - Latest Git commit: `6d8c966` - `memory fuction achived,working on CPU info`.
 - Previous commits include `58bbe2e` (`dependencies and progress files`), `b482909` (system info split into parts and built), and `a30a990` (Rust/React connection and system info retrieval).
-- The working tree currently has uncommitted changes in `PROJECT_HANDOFF.md` and `flexiaura-app/src/App.jsx`; preserve these edits when continuing work. The current App.jsx changes include automatic RAM/CPU polling and CPU display.
+- At this snapshot, `App.jsx` contains developer test sections for system, memory, CPU, application launch, file manager, and screen capture alongside the assistant panel. Memory/CPU poll every two seconds. Check `git status` before continuing and preserve user edits.
 - Relevant modules include frontend system-control services for system, memory, and CPU data; Rust commands, services, and serializable models for the same categories.
 - `README.md` at the repository root is only a project title. The app README remains the default Tauri + React template.
 - Rust build artifacts under `src-tauri/target` are generated output, not feature implementation.
@@ -44,7 +49,7 @@ No pixel cat UI/animation, small floating transparent window behavior, drag-to-m
 
 ```text
 React UI (src/App.jsx)
-  +-- system, memory, CPU UI -> frontend services -> Tauri invoke -> Rust commands -> Rust services/models
+  +-- system, memory, CPU, app launch, file manager, screen capture -> frontend services -> Tauri invoke -> Rust commands -> Rust services/models
       (memory and CPU are fetched on startup and every two seconds)
 ```
 
@@ -52,12 +57,13 @@ The PRD's Node.js backend, WebSocket/event layer, and most feature folders do no
 
 ## Suggested next steps
 
-1. Review the automatic CPU/RAM polling interval and CPU measurement approach; add loading/error feedback where useful.
-2. Replace the developer test page with the first product UI milestone: the companion window and cat interaction described in the PRD.
-3. Add a compact chat UI and provider-neutral AI service after deciding where the planned Node.js backend fits into the current Tauri architecture.
-4. Before adding desktop actions, define allowlisted tools, input validation, explicit confirmation for sensitive actions, and Tauri capability boundaries. Do not execute arbitrary AI-generated shell commands.
-5. Add voice, file access, and user-triggered screen analysis as separate modules with clear privacy indications and permissions.
-6. Refresh this snapshot after meaningful implementation changes, grounding status claims in current source or recorded decisions.
+1. Fix screen permission synchronization by importing `getScreenCapturePermission` in `App.jsx`; then review permission and screenshot lifecycle behavior.
+2. Review the automatic CPU/RAM polling interval and CPU measurement approach; add loading/error feedback where useful.
+3. Replace the developer test page with the first product UI milestone: the companion window and cat interaction described in the PRD.
+4. Add a compact chat UI and provider-neutral AI service after deciding where the planned Node.js backend fits into the current Tauri architecture.
+5. Before expanding desktop actions, define allowlisted tools, input validation, explicit confirmation for sensitive actions, and Tauri capability boundaries. Do not execute arbitrary AI-generated shell commands.
+6. Add voice and user-triggered screen analysis as separate modules with clear privacy indications and permissions.
+7. Refresh this snapshot after meaningful implementation changes, grounding status claims in current source or recorded decisions.
 ## Guidance for AI collaborators
 
 - Read this handoff first, then inspect the relevant source files before editing.
