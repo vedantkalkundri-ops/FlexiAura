@@ -1,6 +1,6 @@
 # FlexiAura — Project Handoff
 
-> Updated: 2026-12-06 (Asia/Calcutta)
+> Updated: 2026-12-14 (Asia/Calcutta)
 > Source of product requirements: the user-provided PRD v2.0, reproduced in full below.
 > This progress snapshot is based on repository files and Git history at the date above. Planned requirements are not evidence of implemented features.
 
@@ -22,6 +22,10 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 - File manager: user-selected folders can be approved, browsed, revoked, and files opened.
 - Application control: the UI offers Notepad and Calculator launch buttons through the Rust application service.
 - Screen capture: the UI exposes an in-memory permission toggle, user-triggered primary-monitor capture, and image preview. Rust saves captures in the app cache, removes older captures after a new capture, and cleans captures when permission is revoked or the app exits. This is capture plumbing only; no vision model or screen analysis is connected.
+- AI chat UI and client integration: `AssistantPanel` provides text input, message display, request loading/error feedback, cancellation, context reset, and new sessions. Its service sends HTTP requests to `/api/ai/chat` and `/api/ai/reset` on `VITE_API_BASE_URL` (default `http://localhost:3000`). This is frontend integration only; the backend is not present in this repository, so end-to-end AI behavior depends on a separately running compatible service.
+- Voice interaction: the assistant panel has microphone input through browser `SpeechRecognition`/`webkitSpeechRecognition`, and optional spoken replies through browser speech synthesis. Support depends on the runtime/browser; this is not a dedicated voice backend.
+- Cross-platform file handling: recent history includes a file-system cross-platform change (`4816cb5`); approved-directory browsing and file opening are implemented through Tauri/Rust services.
+- Screen permission state: Rust commands are registered for both setting and retrieving capture permission. `App.jsx` imports capture and set-permission operations, but currently does not import `getScreenCapturePermission` even though it calls it; permission synchronization remains an integration issue.
 - Tauri default capability grants core, opener, and dialog-open permissions.
 
 ### In progress / integration gaps
@@ -30,16 +34,16 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 
 - CPU and RAM monitoring are visible in the developer test page and auto-refresh every two seconds. Loading states and stale-request handling are not implemented.
 - `cpu_service.rs` blocks its command thread for 500 ms between CPU refreshes to obtain a usage measurement. Since the UI polls CPU and RAM every two seconds, consider whether the blocking measurement and polling interval are appropriate for responsiveness and resource use.
-- The current screen is still a developer test page rather than the intended companion product UI.
+- The current screen is still a developer test page rather than the intended companion product UI; the assistant panel is embedded alongside system and native-feature demos.
 
 ### Not implemented in the inspected source
 
-No pixel cat UI/animation, small floating transparent window behavior, drag-to-move behavior, AI provider/backend, voice input/output, conversation persistence, AI-powered screen analysis, action confirmation/permissions, settings UI, or contextual panels were found. The source includes basic file browsing, application launch buttons, and user-triggered screen capture; those do not imply the broader PRD features are complete. Treat those as PRD requirements and roadmap items, not completed features.
+No pixel cat UI/animation, small floating transparent window behavior, drag-to-move behavior, AI backend implementation/provider configuration, durable conversation history, AI-powered screen analysis, AI-triggered desktop actions with confirmation/permissions, settings UI, or contextual panels were found. Chat and voice frontend code exists, but chat requires a separately running backend and voice uses browser APIs. Basic file browsing, application launch buttons, and user-triggered screen capture do not imply the broader PRD features are complete. Treat unimplemented items as roadmap requirements, not completed features.
 
 ### Repository and recent history
 
-- Latest Git commit: `6d8c966` - `memory fuction achived,working on CPU info`.
-- Previous commits include `58bbe2e` (`dependencies and progress files`), `b482909` (system info split into parts and built), and `a30a990` (Rust/React connection and system info retrieval).
+- Latest Git commit: `ddfa06b` - `updated project progress`.
+- Recent relevant commits include `02a8951` (`screen vision works with enable and disable ,deletion for better memory management`), `4816cb5` (`file system works cross platform`), and `07941a2` (AI assistant feature branch merge).
 - At this snapshot, `App.jsx` contains developer test sections for system, memory, CPU, application launch, file manager, and screen capture alongside the assistant panel. Memory/CPU poll every two seconds. Check `git status` before continuing and preserve user edits.
 - Relevant modules include frontend system-control services for system, memory, and CPU data; Rust commands, services, and serializable models for the same categories.
 - `README.md` at the repository root is only a project title. The app README remains the default Tauri + React template.
@@ -53,17 +57,18 @@ React UI (src/App.jsx)
       (memory and CPU are fetched on startup and every two seconds)
 ```
 
-The PRD's Node.js backend, WebSocket/event layer, and most feature folders do not exist in the current repository tree. Current package dependencies show no AI, voice, or Node backend integration. Keep this distinction explicit when planning work.
+The frontend is organized into feature folders for AI assistant, voice, screen vision, and system control. The AI service uses HTTP and has no Node backend implementation in this repository; there is no WebSocket/event layer. AI and voice frontend modules exist, but do not claim backend or provider capabilities that are not present here.
 
 ## Suggested next steps
 
-1. Fix screen permission synchronization by importing `getScreenCapturePermission` in `App.jsx`; then review permission and screenshot lifecycle behavior.
-2. Review the automatic CPU/RAM polling interval and CPU measurement approach; add loading/error feedback where useful.
-3. Replace the developer test page with the first product UI milestone: the companion window and cat interaction described in the PRD.
-4. Add a compact chat UI and provider-neutral AI service after deciding where the planned Node.js backend fits into the current Tauri architecture.
-5. Before expanding desktop actions, define allowlisted tools, input validation, explicit confirmation for sensitive actions, and Tauri capability boundaries. Do not execute arbitrary AI-generated shell commands.
-6. Add voice and user-triggered screen analysis as separate modules with clear privacy indications and permissions.
-7. Refresh this snapshot after meaningful implementation changes, grounding status claims in current source or recorded decisions.
+1. Fix screen permission synchronization by importing and using `getScreenCapturePermission` in `App.jsx`; review permission and screenshot lifecycle behavior.
+2. Verify the expected AI backend contract and provide/run the compatible backend; configure `VITE_API_BASE_URL` and avoid placing provider secrets in the frontend.
+3. Review automatic CPU/RAM polling and CPU measurement; add loading/stale-request handling where useful.
+4. Replace the developer test page with the first product UI milestone: the movable pixel-cat companion window described in the PRD.
+5. Add durable conversation history only after establishing backend persistence and session behavior.
+6. Before expanding desktop actions, define allowlisted tools, input validation, explicit confirmation for sensitive actions, and Tauri capability boundaries. Do not execute arbitrary AI-generated shell commands.
+7. Add user-triggered screen analysis and clarify privacy/permission behavior; current capture does not analyze screen contents.
+8. Refresh this snapshot after meaningful implementation changes, grounding status claims in current source or recorded decisions.
 ## Guidance for AI collaborators
 
 - Read this handoff first, then inspect the relevant source files before editing.
@@ -1836,3 +1841,5 @@ The initial goal is to build a stable MVP containing the floating cat companion,
 **Core principle: Build a useful desktop companion first, then gradually evolve it into a secure, intelligent, context-aware AI assistant.**
 
 **Keep it lightweight. Keep it modular. Keep it secure. Keep the cat.**
+
+
