@@ -3,8 +3,12 @@ import {
   getDirectoryContents,
   approveDirectory,
   revokeDirectory,
-  openFile
+  openFile,
+  searchFiles,
+  readTextPreview,
+  readImagePreview
 } from "./features/system-control/services/fileService.js";
+
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getSystemInfo } from "./features/system-control/services/systemService";
@@ -15,9 +19,34 @@ import { getCpuInfo } from "./features/system-control/services/cpuService";
 import { launchApplication } from "./features/system-control/services/applicationService";
 import {
   captureScreen,
-  setScreenCapturePermission
+  setScreenCapturePermission,
+  getScreenCapturePermission
 } from "./features/screen-vision/services/screenVisionService.js";
 import { convertFileSrc } from "@tauri-apps/api/core";
+
+function formatFileSize(bytes) {
+  if (bytes == null) return "—";
+
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+
+  if (bytes < 1024 ** 2) {
+    return `${(bytes / 1024).toFixed(2)} KB`;
+  }
+
+  if (bytes < 1024 ** 3) {
+    return `${(bytes / 1024 ** 2).toFixed(2)} MB`;
+  }
+
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+function formatModifiedAt(timestamp) {
+  if (timestamp == null) return "Unknown";
+
+  return new Date(timestamp * 1000).toLocaleString();
+}
 
 function App() {
   //System info and Greet
@@ -128,9 +157,8 @@ function App() {
       setApprovedRoot(approvedPath);
       setSelectedFolder(approvedPath);
       setFiles(contents);
-
-      setSelectedFolder(folderPath);
-      setFiles(contents);
+      setSearchResults([]);
+      setSearchQuery("");
     } catch (error) {
       setFileManagerError(String(error));
       setFiles([]);
@@ -148,6 +176,7 @@ function App() {
 
       setSelectedFolder(path);
       setFiles(contents);
+      setSearchResults([]);
     } catch (error) {
       setFileManagerError(String(error));
     } finally {
@@ -189,6 +218,8 @@ function App() {
       setApprovedRoot("");
       setSelectedFolder("");
       setFiles([]);
+      setSearchQuery("");
+      setSearchResults([]);
     } catch (error) {
       setFileManagerError(String(error));
     }
@@ -203,6 +234,111 @@ function App() {
       setFileManagerError(String(error));
     }
   }
+
+  async function handlePreviewFile(path, fileName) {
+    try {
+      setPreviewError("");
+      setPreviewContent("");
+      setPreviewFileName(fileName);
+      setIsPreviewLoading(true);
+
+      const content = await readTextPreview(path);
+
+      setPreviewContent(content);
+    } catch (error) {
+      setPreviewError(String(error));
+    } finally {
+      setIsPreviewLoading(false);
+    }
+  }
+
+  async function handlePreviewImage(path, fileName) {
+    try {
+      setImagePreviewError("");
+      setImagePreviewName(fileName);
+      setIsImagePreviewLoading(true);
+
+      const result = await readImagePreview(path);
+
+      // Decode Base64 image data.
+      const binary = atob(result.data);
+      const bytes = new Uint8Array(binary.length);
+
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+
+      // Create a temporary browser image URL.
+      const blob = new Blob([bytes], {
+        type: result.mimeType
+      });
+
+      const imageUrl = URL.createObjectURL(blob);
+
+      setImagePreviewUrl((previousUrl) => {
+        if (previousUrl) {
+          URL.revokeObjectURL(previousUrl);
+        }
+
+        return imageUrl;
+      });
+    } catch (error) {
+      setImagePreviewError(String(error));
+      setImagePreviewUrl("");
+    } finally {
+      setIsImagePreviewLoading(false);
+    }
+  }
+
+  
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+
+  async function handleSearchFiles() {
+    if (!selectedFolder || !searchQuery.trim()) {
+      setFileManagerError("Enter a filename to search.");
+      return;
+    }
+
+    try {
+      setFileManagerError("");
+      setIsSearching(true);
+
+      const results = await searchFiles(
+        selectedFolder,
+        searchQuery
+      );
+
+      setSearchResults(results);
+    } catch (error) {
+      setSearchResults([]);
+      setFileManagerError(String(error));
+    } finally {
+      setIsSearching(false);
+    }
+  }
+  
+  //Text preview
+  const [previewContent, setPreviewContent] = useState("");
+  const [previewFileName, setPreviewFileName] = useState("");
+  const [previewError, setPreviewError] = useState("");
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  
+  // Image Preview
+  const [imagePreviewUrl, setImagePreviewUrl] = useState("");
+  const [imagePreviewName, setImagePreviewName] = useState("");
+  const [imagePreviewError, setImagePreviewError] = useState("");
+  const [isImagePreviewLoading, setIsImagePreviewLoading] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+      }
+    };
+  }, [imagePreviewUrl]);
 
   // Screen Vision
   const [screenCaptureInfo, setScreenCaptureInfo] = useState(null);
@@ -264,6 +400,8 @@ function App() {
 
     syncScreenPermission();
   }, []);
+
+
 
   return (
     <main className="container">
@@ -414,6 +552,116 @@ function App() {
 
         {selectedFolder && (
           <div>
+            <hr />
+
+            <h3>Search Files and Folders</h3>
+
+            <input
+              type="text"
+              placeholder="Enter filename or folder name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  handleSearchFiles();
+                }
+              }}
+            />
+
+            <button
+              onClick={handleSearchFiles}
+              disabled={isSearching || !searchQuery.trim()}
+            >
+              {isSearching ? "Searching..." : "Search"}
+            </button>
+
+            <button
+              onClick={() => {
+                setSearchQuery("");
+                setSearchResults([]);
+              }}
+            >
+              Clear
+            </button>
+
+            {searchResults.length > 0 && (
+              <div>
+                <h4>Search Results ({searchResults.length})</h4>
+
+                {searchResults.map((file) => (
+                  <div
+                    key={file.path}
+                    style={{
+                      padding: "10px",
+                      margin: "8px 0",
+                      border: "1px solid #888",
+                      borderRadius: "8px"
+                    }}
+                  >
+                    <div>
+                      {file.isDirectory ? "📁" : "📄"}{" "}
+
+                      <button
+                        onClick={() => {
+                          if (file.isDirectory) {
+                            navigateToFolder(file.path);
+                          } else {
+                            handleOpenFile(file.path);
+                          }
+                        }}
+                      >
+                        {file.name}
+                      </button>
+
+                      {!file.isDirectory &&
+                        ["txt", "md", "json", "csv", "log"].includes(
+                          (file.extension || "").toLowerCase()
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() => handlePreviewFile(file.path, file.name)}
+                          >
+                            Preview
+                          </button>
+                        )
+                      }
+
+                      {!file.isDirectory &&
+                        ["png", "jpg", "jpeg", "webp"].includes(
+                          (file.extension || "").toLowerCase()
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() => handlePreviewImage(file.path, file.name)}
+                          >
+                            Preview Image
+                          </button>
+                        )
+                      }
+
+                    </div>
+
+                    <small>
+                      <div>Path: {file.path}</div>
+                      <div>Type: {file.isDirectory ? "Folder" : (file.extension || "Unknown")}</div>
+                      <div>Size: {file.isDirectory ? "—" : formatFileSize(file.size)}</div>
+                      <div>Modified: {formatModifiedAt(file.modifiedAt)}</div>
+                    </small>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!isSearching &&
+              searchQuery.trim() &&
+              searchResults.length === 0 && (
+                <p>No matching files or folders found.</p>
+              )}
+          </div>
+        )}
+
+        {selectedFolder && (
+          <div>
             <p>
               <strong>Approved Folder:</strong> {approvedRoot}
             </p>
@@ -455,7 +703,15 @@ function App() {
             <h3>Folder Contents</h3>
 
             {files.map((file) => (
-              <div key={file.path}>
+              <div
+                key={file.path}
+                style={{
+                  padding: "10px",
+                  margin: "8px 0",
+                  border: "1px solid #888",
+                  borderRadius: "8px"
+                }}
+              >
                 <p>
                   {file.isDirectory ? "📁" : "📄"}{" "}
 
@@ -471,13 +727,41 @@ function App() {
                   >
                     {file.name}
                   </button>
-                </p>
 
-                {!file.isDirectory && (
-                  <small>
-                    Size: {file.size} bytes
-                  </small>
-                )}
+                </p>
+                
+                {!file.isDirectory &&
+                  ["txt", "md", "json", "csv", "log"].includes(
+                    (file.extension || "").toLowerCase()
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewFile(file.path, file.name)}
+                    >
+                      Preview
+                    </button>
+                  )
+                }
+
+                {!file.isDirectory &&
+                  ["png", "jpg", "jpeg", "webp"].includes(
+                    (file.extension || "").toLowerCase()
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewImage(file.path, file.name)}
+                    >
+                      Preview Image
+                    </button>
+                  )
+                }
+
+
+                <small>
+                  <div>Type: {file.isDirectory ? "Folder" : (file.extension || "Unknown")}</div>
+                  <div>Size: {file.isDirectory ? "—" : formatFileSize(file.size)}</div>
+                  <div>Modified: {formatModifiedAt(file.modifiedAt)}</div>
+                </small>
               </div>
             ))}
           </div>
@@ -487,9 +771,117 @@ function App() {
           <p>This folder is empty.</p>
         )}
 
+        {(previewFileName || isPreviewLoading || previewError) && (
+          <div
+            style={{
+              marginTop: "20px",
+              padding: "16px",
+              border: "1px solid #888",
+              borderRadius: "10px",
+              textAlign: "left"
+            }}
+          >
+            <h3>File Preview</h3>
+
+            {previewFileName && (
+              <p>
+                <strong>File:</strong> {previewFileName}
+              </p>
+            )}
+
+            {isPreviewLoading && <p>Loading preview...</p>}
+
+            {previewError && (
+              <p style={{ color: "red" }}>{previewError}</p>
+            )}
+
+            {!isPreviewLoading && !previewError && (
+              <pre
+                style={{
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                  maxHeight: "400px",
+                  overflowY: "auto",
+                  padding: "12px",
+                  background: "#eeeeee",
+                  color: "#111111",
+                  borderRadius: "6px"
+                }}
+              >
+                {previewContent}
+              </pre>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewContent("");
+                setPreviewFileName("");
+                setPreviewError("");
+              }}
+            >
+              Close Preview
+            </button>
+          </div>
+        )}
+
         {fileManagerError && (
           <p>Error: {fileManagerError}</p>
         )}
+
+        {(imagePreviewName || isImagePreviewLoading || imagePreviewError) && (
+          <div
+            style={{
+              marginTop: "20px",
+              padding: "16px",
+              border: "1px solid #888",
+              borderRadius: "10px",
+              textAlign: "left"
+            }}
+          >
+            <h3>Image Preview</h3>
+
+            {imagePreviewName && (
+              <p>
+                <strong>File:</strong> {imagePreviewName}
+              </p>
+            )}
+
+            {isImagePreviewLoading && <p>Loading image...</p>}
+
+            {imagePreviewError && (
+              <p style={{ color: "red" }}>{imagePreviewError}</p>
+            )}
+
+            {imagePreviewUrl && !isImagePreviewLoading && (
+              <img
+                src={imagePreviewUrl}
+                alt={imagePreviewName}
+                style={{
+                  display: "block",
+                  maxWidth: "100%",
+                  maxHeight: "450px",
+                  objectFit: "contain",
+                  border: "1px solid #555",
+                  borderRadius: "8px"
+                }}
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setImagePreviewUrl("");
+                setImagePreviewName("");
+                setImagePreviewError("");
+              }}
+            >
+              Close Image Preview
+            </button>
+          </div>
+        )}
+
+        
       </section>
 
       <hr />

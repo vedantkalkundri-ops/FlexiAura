@@ -17,6 +17,7 @@ mod models {
     pub mod cpu_info;
     pub mod file_info;
     pub mod screen_capture_info;
+    pub mod image_preview;
 }
 
 mod services {
@@ -54,12 +55,16 @@ pub fn run() {
             commands::cpu::get_cpu_info,
             commands::applications::launch_application,
             commands::files::list_directory,
+            commands::files::search_files,
+            commands::files::read_text_preview,
+            commands::files::read_image_preview,
             commands::permissions::approve_directory,
             commands::permissions::revoke_directory,
             commands::file_open::open_file,
             commands::screen_vision::capture_screen,
             commands::screen_vision::set_screen_capture_permission,
             commands::screen_vision::get_screen_capture_permission,
+            
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -1,4 +1,3 @@
-
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -8,4 +7,6 @@ pub struct FileInfo {
     pub path: String,
     pub is_directory: bool,
     pub size: Option<u64>,
+    pub extension: Option<String>,
+    pub modified_at: Option<u64>,
 }

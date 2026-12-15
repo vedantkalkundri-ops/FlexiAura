@@ -1,12 +1,12 @@
 # FlexiAura — Project Handoff
 
-> Updated: 2026-12-14 (Asia/Calcutta)
+> Updated: 2026-12-15 (Asia/Calcutta)
 > Source of product requirements: the user-provided PRD v2.0, reproduced in full below.
 > This progress snapshot is based on repository files and Git history at the date above. Planned requirements are not evidence of implemented features.
 
 ## Project at a glance
 
-FlexiAura is intended to be a lightweight desktop AI companion represented by a floating pixel-art black cat. The PRD describes a Windows-first Tauri desktop app, with a React UI, Rust native commands, and a planned Node.js AI/voice backend. The longer-term scope includes chat, voice, permission-controlled desktop tools, file assistance, user-requested screen analysis, settings, and contextual panels.
+FlexiAura is intended to be a lightweight desktop AI companion represented by a floating pixel-art black cat. The `main` branch currently contains the Tauri/React shell and native system-control demonstrations. The longer-term product scope includes chat, voice, permission-controlled desktop tools, file assistance, user-requested screen analysis, settings, and contextual panels; most of that product UI is not present on this branch.
 
 ## Current implementation snapshot
 
@@ -20,17 +20,18 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 - CPU flow: Rust uses `sysinfo` to read processor name, average per-core usage, logical processor count, and frequency. The Tauri command and frontend invocation service are wired into `App.jsx`, which displays these values and errors. The UI fetches CPU and RAM information on startup and refreshes them every two seconds; manual refresh buttons are also present.
 - The greet form remains a Rust/React connectivity demo.
 - File manager: user-selected folders can be approved, browsed, revoked, and files opened.
+- File search and preview: recursively searches approved directories with query, depth, and result limits; displays extension and modification metadata; previews supported text and image files. Preview commands enforce file type, size, approved-directory, and symlink/path checks.
 - Application control: the UI offers Notepad and Calculator launch buttons through the Rust application service.
 - Screen capture: the UI exposes an in-memory permission toggle, user-triggered primary-monitor capture, and image preview. Rust saves captures in the app cache, removes older captures after a new capture, and cleans captures when permission is revoked or the app exits. This is capture plumbing only; no vision model or screen analysis is connected.
 - AI chat UI and client integration: `AssistantPanel` provides text input, message display, request loading/error feedback, cancellation, context reset, and new sessions. Its service sends HTTP requests to `/api/ai/chat` and `/api/ai/reset` on `VITE_API_BASE_URL` (default `http://localhost:3000`). This is frontend integration only; the backend is not present in this repository, so end-to-end AI behavior depends on a separately running compatible service.
 - Voice interaction: the assistant panel has microphone input through browser `SpeechRecognition`/`webkitSpeechRecognition`, and optional spoken replies through browser speech synthesis. Support depends on the runtime/browser; this is not a dedicated voice backend.
 - Cross-platform file handling: recent history includes a file-system cross-platform change (`4816cb5`); approved-directory browsing and file opening are implemented through Tauri/Rust services.
-- Screen permission state: Rust commands are registered for both setting and retrieving capture permission. `App.jsx` imports capture and set-permission operations, but currently does not import `getScreenCapturePermission` even though it calls it; permission synchronization remains an integration issue.
+- Screen permission state: Rust commands are registered for both setting and retrieving capture permission. `App.jsx` imports and calls `getScreenCapturePermission` to synchronize UI state.
 - Tauri default capability grants core, opener, and dialog-open permissions.
 
 ### In progress / integration gaps
 
-- Screen permission sync in `App.jsx` calls `getScreenCapturePermission()` without importing it from `screenVisionService.js`; this is a frontend integration error.
+- File search and preview were added on `vedant/tauri`; build and exercise them on supported platforms, including approval boundaries and oversized/unsupported files.
 
 - CPU and RAM monitoring are visible in the developer test page and auto-refresh every two seconds. Loading states and stale-request handling are not implemented.
 - `cpu_service.rs` blocks its command thread for 500 ms between CPU refreshes to obtain a usage measurement. Since the UI polls CPU and RAM every two seconds, consider whether the blocking measurement and polling interval are appropriate for responsiveness and resource use.
@@ -42,7 +43,7 @@ No pixel cat UI/animation, small floating transparent window behavior, drag-to-m
 
 ### Repository and recent history
 
-- Latest Git commit: `ddfa06b` - `updated project progress`.
+- This snapshot describes the merged `main` branch and includes file search and text/image previews from `vedant/tauri`.
 - Recent relevant commits include `02a8951` (`screen vision works with enable and disable ,deletion for better memory management`), `4816cb5` (`file system works cross platform`), and `07941a2` (AI assistant feature branch merge).
 - At this snapshot, `App.jsx` contains developer test sections for system, memory, CPU, application launch, file manager, and screen capture alongside the assistant panel. Memory/CPU poll every two seconds. Check `git status` before continuing and preserve user edits.
 - Relevant modules include frontend system-control services for system, memory, and CPU data; Rust commands, services, and serializable models for the same categories.
@@ -61,7 +62,7 @@ The frontend is organized into feature folders for AI assistant, voice, screen v
 
 ## Suggested next steps
 
-1. Fix screen permission synchronization by importing and using `getScreenCapturePermission` in `App.jsx`; review permission and screenshot lifecycle behavior.
+1. Build and exercise file search and text/image previews on supported platforms, including approval boundaries and oversized/unsupported files.
 2. Verify the expected AI backend contract and provide/run the compatible backend; configure `VITE_API_BASE_URL` and avoid placing provider secrets in the frontend.
 3. Review automatic CPU/RAM polling and CPU measurement; add loading/stale-request handling where useful.
 4. Replace the developer test page with the first product UI milestone: the movable pixel-cat companion window described in the PRD.

@@ -52,3 +52,33 @@ export async function openFile(path) {
     throw error;
   }
 }
+
+export async function searchFiles(path, query) {
+  try {
+    return await invoke("search_files", {
+      path,
+      query
+    });
+  } catch (error) {
+    console.error("File search failed:", error);
+    throw error;
+  }
+}
+
+export async function readTextPreview(path) {
+  try {
+    return await invoke("read_text_preview", { path });
+  } catch (error) {
+    console.error("Text preview failed:", error);
+    throw error;
+  }
+}
+
+export async function readImagePreview(path) {
+  try {
+    return await invoke("read_image_preview", { path });
+  } catch (error) {
+    console.error("Image preview failed:", error);
+    throw error;
+  }
+}
