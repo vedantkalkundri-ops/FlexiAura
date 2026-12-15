@@ -6,7 +6,7 @@
 
 ## Project at a glance
 
-FlexiAura is intended to be a lightweight desktop AI companion represented by a floating pixel-art black cat. The `main` branch currently contains the Tauri/React shell and native system-control demonstrations. The longer-term product scope includes chat, voice, permission-controlled desktop tools, file assistance, user-requested screen analysis, settings, and contextual panels; most of that product UI is not present on this branch.
+FlexiAura is intended to be a lightweight desktop AI companion represented by a floating pixel-art black cat. The `main` branch contains a Tauri/React desktop app with a chat workspace, animated pixel cat companion, local conversation history, settings, contextual panel, and a separate desktop-tools view. Native system-control and file-management functions are implemented in Rust.
 
 ## Current implementation snapshot
 
@@ -23,8 +23,8 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 - File search and preview: recursively searches approved directories with query, depth, and result limits; displays extension and modification metadata; previews supported text and image files. Preview commands enforce file type, size, approved-directory, and symlink/path checks.
 - Application control: the UI offers Notepad and Calculator launch buttons through the Rust application service.
 - Screen capture: the UI exposes an in-memory permission toggle, user-triggered primary-monitor capture, and image preview. Rust saves captures in the app cache, removes older captures after a new capture, and cleans captures when permission is revoked or the app exits. This is capture plumbing only; no vision model or screen analysis is connected.
-- AI chat UI and client integration: `AssistantPanel` provides text input, message display, request loading/error feedback, cancellation, context reset, and new sessions. Its service sends HTTP requests to `/api/ai/chat` and `/api/ai/reset` on `VITE_API_BASE_URL` (default `http://localhost:3000`). This is frontend integration only; the backend is not present in this repository, so end-to-end AI behavior depends on a separately running compatible service.
-- Voice interaction: the assistant panel has microphone input through browser `SpeechRecognition`/`webkitSpeechRecognition`, and optional spoken replies through browser speech synthesis. Support depends on the runtime/browser; this is not a dedicated voice backend.
+- AI chat UI and client integration: the main and floating chat panels use the shared assistant hook for HTTP requests to `/api/ai/chat` and `/api/ai/reset` on `VITE_API_BASE_URL` (default `http://localhost:3000`). Conversation messages are saved in browser local storage. This is frontend integration only; the backend is not present in this repository, so AI replies require a separately running compatible service.
+- Voice interaction: the main chat and floating chat widget use browser `SpeechRecognition`/`webkitSpeechRecognition` for microphone input. The main chat also offers spoken replies through browser speech synthesis. Support depends on the runtime/browser; this is not a dedicated voice backend.
 - Cross-platform file handling: recent history includes a file-system cross-platform change (`4816cb5`); approved-directory browsing and file opening are implemented through Tauri/Rust services.
 - Screen permission state: Rust commands are registered for both setting and retrieving capture permission. `App.jsx` imports and calls `getScreenCapturePermission` to synchronize UI state.
 - Tauri default capability grants core, opener, and dialog-open permissions.
@@ -35,17 +35,17 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 
 - CPU and RAM monitoring are visible in the developer test page and auto-refresh every two seconds. Loading states and stale-request handling are not implemented.
 - `cpu_service.rs` blocks its command thread for 500 ms between CPU refreshes to obtain a usage measurement. Since the UI polls CPU and RAM every two seconds, consider whether the blocking measurement and polling interval are appropriate for responsiveness and resource use.
-- The current screen is still a developer test page rather than the intended companion product UI; the assistant panel is embedded alongside system and native-feature demos.
+- The main screen presents the assistant chat, animated pixel cat, workspace panel, and optional floating chat widget. System and native-feature demonstrations are grouped under Desktop tools.
 
 ### Not implemented in the inspected source
 
-No pixel cat UI/animation, small floating transparent window behavior, drag-to-move behavior, AI backend implementation/provider configuration, durable conversation history, AI-powered screen analysis, AI-triggered desktop actions with confirmation/permissions, settings UI, or contextual panels were found. Chat and voice frontend code exists, but chat requires a separately running backend and voice uses browser APIs. Basic file browsing, application launch buttons, and user-triggered screen capture do not imply the broader PRD features are complete. Treat unimplemented items as roadmap requirements, not completed features.
+The pixel cat companion, settings and workspace interfaces are present. The floating chat widget is an in-window overlay; a separate transparent, movable desktop window is not implemented. Chat and voice frontend integration are present, but AI replies require a compatible separately running backend and voice relies on browser APIs. Conversation history is stored locally in the frontend. AI-powered screen analysis and AI-triggered desktop actions with confirmation/permissions remain unimplemented. Basic file browsing, application launch buttons, and user-triggered screen capture do not imply the broader PRD features are complete. Treat unimplemented items as roadmap requirements, not completed features.
 
 ### Repository and recent history
 
 - This snapshot describes the merged `main` branch and includes file search and text/image previews from `vedant/tauri`.
 - Recent relevant commits include `02a8951` (`screen vision works with enable and disable ,deletion for better memory management`), `4816cb5` (`file system works cross platform`), and `07941a2` (AI assistant feature branch merge).
-- At this snapshot, `App.jsx` contains developer test sections for system, memory, CPU, application launch, file manager, and screen capture alongside the assistant panel. Memory/CPU poll every two seconds. Check `git status` before continuing and preserve user edits.
+- The main UI routes between the assistant workspace and desktop tools. Desktop tools include system, memory, CPU, application launch, file manager, and screen capture. Memory/CPU poll every two seconds.
 - Relevant modules include frontend system-control services for system, memory, and CPU data; Rust commands, services, and serializable models for the same categories.
 - `README.md` at the repository root is only a project title. The app README remains the default Tauri + React template.
 - Rust build artifacts under `src-tauri/target` are generated output, not feature implementation.
@@ -65,8 +65,8 @@ The frontend is organized into feature folders for AI assistant, voice, screen v
 1. Build and exercise file search and text/image previews on supported platforms, including approval boundaries and oversized/unsupported files.
 2. Verify the expected AI backend contract and provide/run the compatible backend; configure `VITE_API_BASE_URL` and avoid placing provider secrets in the frontend.
 3. Review automatic CPU/RAM polling and CPU measurement; add loading/stale-request handling where useful.
-4. Replace the developer test page with the first product UI milestone: the movable pixel-cat companion window described in the PRD.
-5. Add durable conversation history only after establishing backend persistence and session behavior.
+4. Plan the transparent, movable companion window separately from the current in-window companion panel.
+5. Define backend persistence and session behavior before replacing the current browser-local conversation history.
 6. Before expanding desktop actions, define allowlisted tools, input validation, explicit confirmation for sensitive actions, and Tauri capability boundaries. Do not execute arbitrary AI-generated shell commands.
 7. Add user-triggered screen analysis and clarify privacy/permission behavior; current capture does not analyze screen contents.
 8. Refresh this snapshot after meaningful implementation changes, grounding status claims in current source or recorded decisions.

@@ -15,9 +15,13 @@ function Sidebar({
   handleNewChat,
   showHistory,
   setShowHistory,
+  activeView,
+  onOpenAssistant,
+  onOpenHistory,
   onOpenSettings,
   showWorkspacePanel,
   onToggleWorkspace,
+  onOpenTools,
 }) {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
@@ -45,8 +49,8 @@ function Sidebar({
         <p className="section-label">WORKSPACE</p>
 
         <div
-          className={`nav-item ${!showHistory ? "active" : ""}`}
-          onClick={() => setShowHistory(false)}
+          className={`nav-item ${activeView === "assistant" && !showHistory ? "active" : ""}`}
+          onClick={onOpenAssistant}
           style={{ cursor: "pointer" }}
         >
           <MessageCircle size={19} />
@@ -54,8 +58,25 @@ function Sidebar({
         </div>
 
         <div
-          className={`nav-item ${showHistory ? "active" : ""}`}
-          onClick={() => setShowHistory(true)}
+          className={`nav-item ${activeView === "tools" ? "active" : ""}`}
+          onClick={onOpenTools}
+          style={{ cursor: "pointer" }}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onOpenTools();
+            }
+          }}
+        >
+          <PanelRight size={19} />
+          <span>Desktop tools</span>
+        </div>
+
+        <div
+          className={`nav-item ${activeView === "assistant" && showHistory ? "active" : ""}`}
+          onClick={onOpenHistory}
           style={{ cursor: "pointer" }}
         >
           <History size={19} />

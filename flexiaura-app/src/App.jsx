@@ -12,7 +12,14 @@ import {
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getSystemInfo } from "./features/system-control/services/systemService";
-import { AssistantPanel } from "./features/ai-assistant";
+import ConnectedChatPanel from "./features/chat/ConnectedChatPanel";
+import CompanionPanel from "./features/companion/components/CompanionPanel";
+import FloatingAssistant from "./features/companion/components/FloatingAssistant";
+import Sidebar from "./shared/Sidebar";
+import Topbar from "./shared/Topbar";
+import SettingsPanel from "./shared/SettingsPanel";
+import WorkspacePanel from "./features/contextual-panels/components/WorkspacePanel";
+import "./styles/dashboard.css";
 import "./App.css";
 import { getMemoryInfo } from "./features/system-control/services/memoryService";
 import { getCpuInfo } from "./features/system-control/services/cpuService";
@@ -49,6 +56,14 @@ function formatModifiedAt(timestamp) {
 }
 
 function App() {
+  const [activeView, setActiveView] = useState("assistant");
+  const [showHistory, setShowHistory] = useState(false);
+  const [showWorkspacePanel, setShowWorkspacePanel] = useState(true);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [theme, setTheme] = useState("dark");
+  const [companionNotice, setCompanionNotice] = useState("");
+  const [companionState, setCompanionState] = useState("idle");
+  const [newChatToken, setNewChatToken] = useState(0);
   //System info and Greet
   const [greetMsg, setGreetMsg] = useState("");
   const [name, setName] = useState("");
@@ -404,15 +419,27 @@ function App() {
 
 
   return (
-    <main className="container">
+    <div className={`fa-app-shell ${theme}`}>
+      <Sidebar
+        handleNewChat={() => { setActiveView("assistant"); setShowHistory(false); setNewChatToken((token) => token + 1); }}
+        showHistory={showHistory}
+        setShowHistory={setShowHistory}
+        activeView={activeView}
+        onOpenAssistant={() => { setActiveView("assistant"); setShowHistory(false); }}
+        onOpenHistory={() => { setActiveView("assistant"); setShowHistory(true); }}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        showWorkspacePanel={showWorkspacePanel}
+        onToggleWorkspace={() => setShowWorkspacePanel((visible) => !visible)}
+        onOpenTools={() => { setActiveView("tools"); setShowHistory(false); }}
+      />
+      <div className="fa-app-content">
+        <Topbar showHistory={activeView === "assistant" && showHistory} isTools={activeView === "tools"} />
+        {activeView === "tools" ? (
+          <main className="tools-view">
       <h1>FlexiAura</h1>
       <p>AI Desktop Assistant</p>
 
       {/* SYSTEM INFO */}
-
-      <section>
-        <AssistantPanel />
-      </section>
 
       <hr />
 
@@ -953,9 +980,29 @@ function App() {
         {screenCaptureError && (
           <p>Error: {screenCaptureError}</p>
         )}
-      </section>
-
-    </main>
+      </section>          </main>
+        ) : (
+          <main className="assistant-screen">
+            <div className="assistant-chat-column">
+              <ConnectedChatPanel showHistory={showHistory} setShowHistory={setShowHistory} newChatToken={newChatToken} />
+            </div>
+            {!showHistory && (
+              <>
+                <CompanionPanel
+                  companionState={companionState}
+                  notice={companionNotice}
+                  handleWhatCanYouDo={() => setCompanionNotice("I can answer questions and help with everyday tasks. Try a message in the chat.")}
+                  handleTalkToAura={() => document.querySelector(".chat-input-area input")?.focus()}
+                />
+                {showWorkspacePanel && <WorkspacePanel />}
+                <FloatingAssistant onStateChange={setCompanionState} />
+              </>
+            )}
+          </main>
+        )}
+      </div>
+      <SettingsPanel isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} theme={theme} setTheme={setTheme} />
+    </div>
   );
 }
 

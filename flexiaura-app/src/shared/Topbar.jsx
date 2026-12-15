@@ -1,13 +1,15 @@
 
-function Topbar({ showHistory }) {
+function Topbar({ showHistory, isTools }) {
   return (
     <header className="topbar">
 
       <div>
-        <h2>{showHistory ? "History" : "Assistant"}</h2>
+        <h2>{isTools ? "Desktop tools" : showHistory ? "History" : "Assistant"}</h2>
 
         <p>
-          {showHistory
+          {isTools
+            ? "Manage approved files and native features"
+            : showHistory
             ? "Your previous conversations"
             : "Your personal AI companion"}
         </p>

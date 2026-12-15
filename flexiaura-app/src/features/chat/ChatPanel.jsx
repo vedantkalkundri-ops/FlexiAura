@@ -24,6 +24,11 @@ function ChatPanel({
   setMessage,
   sendMessage,
   isTyping,
+  onVoiceToggle,
+  isListening,
+  isVoiceSupported,
+  voiceReplies,
+  onToggleVoiceReplies,
 }) {
   return (
     <section className="chat-section">
@@ -257,7 +262,7 @@ function ChatPanel({
               }}
             />
 
-            <button className="input-icon">
+            <button className="input-icon" type="button" onClick={onVoiceToggle} disabled={!isVoiceSupported} aria-pressed={isListening} title={isVoiceSupported ? (isListening ? "Stop voice input" : "Start voice input") : "Voice input is not supported"}>
               <Mic size={18} />
             </button>
 
@@ -271,8 +276,12 @@ function ChatPanel({
           </div>
 
           <p className="input-footer">
-            Aura can make mistakes. Verify important information.
+            {isListening ? "Listening…" : "Aura can make mistakes. Verify important information."}
           </p>
+          <label className="chat-voice-replies">
+            <input type="checkbox" checked={voiceReplies} onChange={onToggleVoiceReplies} />
+            Speak AI replies
+          </label>
 
         </div>
 

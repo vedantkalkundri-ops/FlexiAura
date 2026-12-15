@@ -6,6 +6,7 @@ function CompanionPanel({
   companionState,
   handleWhatCanYouDo,
   handleTalkToAura,
+  notice,
 }) {
   return (
     <section className="companion-section">
@@ -22,6 +23,8 @@ function CompanionPanel({
       <p className="companion-description">
         Your little companion, always by your side.
       </p>
+
+      {notice && <p className="companion-notice">{notice}</p>}
 
       <div className="companion-status">
         <span className="status-dot"></span>
