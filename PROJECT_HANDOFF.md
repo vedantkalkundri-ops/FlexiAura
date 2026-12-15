@@ -1,8 +1,8 @@
 # FlexiAura — Project Handoff
 
 > Updated: 2026-12-14 (Asia/Calcutta)
-> Branch: `vedant/tauri` at `7633bea` (`updated handoff`).
-> Working tree: uncommitted file-manager preview/search changes are present in the working tree and are described separately from committed features below.
+> Branch: `vedant/tauri` at `584c7dd` (`file search bar,txt preview,image preview,file security updated`).
+> Working tree: clean at the time of this update.
 > Source of product requirements: the user-provided PRD v2.0, reproduced in full below.
 > This progress snapshot is based on repository files and Git history at the date above. Planned requirements are not evidence of implemented features.
 
@@ -22,11 +22,11 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 - CPU flow: Rust uses `sysinfo` to read processor name, average per-core usage, logical processor count, and frequency. The Tauri command and frontend invocation service are wired into `App.jsx`, which displays these values and errors. The UI fetches CPU and RAM information on startup and refreshes them every two seconds; manual refresh buttons are also present.
 - The greet form remains a Rust/React connectivity demo.
 - File manager: user-selected folders can be approved, browsed, revoked, and files opened.
-- Current uncommitted file-manager work: adds recursive name search, extension and modification metadata, text previews for selected small text formats, and base64 image previews for selected image formats. Rust-side search limits, preview size limits, approved-directory checks, and symlink/path checks are present in the working diff. These changes are not committed and should be treated as in progress pending build/runtime verification.
+- File search and preview: the file manager provides recursive name search, extension and modification metadata, text previews for selected formats (`txt`, `md`, `json`, `csv`, `log`), and image previews for supported formats. Rust commands are connected to the React service/UI. Search has depth/result/query limits; previews enforce supported file types, size limits, approved-directory checks, and symlink/path checks. Image preview payloads are base64 encoded.
 - Application control: the UI offers Notepad and Calculator launch buttons through the Rust application service.
 - Screen capture: the UI exposes an in-memory permission toggle, user-triggered primary-monitor capture, and image preview. Rust saves captures in the app cache, removes older captures after a new capture, and cleans captures when permission is revoked or the app exits. This is capture plumbing only; no vision model or screen analysis is connected.
 - Cross-platform file handling: approved-directory browsing, revocation, navigation and file opening are implemented through Tauri/Rust services. Recent branch history includes the cross-platform file-system change (`4816cb5`).
-- Screen permission state: Rust commands are registered for both setting and retrieving capture permission. In the current `App.jsx` imports, `getScreenCapturePermission` is still called but not imported; permission synchronization remains an integration issue.
+- Screen permission state: Rust commands are registered for both setting and retrieving capture permission. `App.jsx` now imports and calls `getScreenCapturePermission` to synchronize UI state.
 - Tauri default capability grants core, opener, and dialog-open permissions.
 
 ### In progress / integration gaps
@@ -36,7 +36,7 @@ FlexiAura is intended to be a lightweight desktop AI companion represented by a 
 - CPU and RAM monitoring are visible in the developer test page and auto-refresh every two seconds. Loading states and stale-request handling are not implemented.
 - `cpu_service.rs` blocks its command thread for 500 ms between CPU refreshes to obtain a usage measurement. Since the UI polls CPU and RAM every two seconds, consider whether the blocking measurement and polling interval are appropriate for responsiveness and resource use.
 - The current screen is a developer test page with system and native-feature demos. This branch does not include the assistant panel.
-- File search and preview work is currently uncommitted. It has not been verified by a build or runtime check in this snapshot.
+- The current commit adds file search, text/image previews, and file access security updates. This handoff update did not run a build or runtime check, so the feature wiring is confirmed from source but execution is not independently verified here.
 
 ### Not implemented in the inspected source
 
@@ -44,9 +44,9 @@ No pixel cat UI/animation, small floating transparent window behavior, drag-to-m
 
 ### Repository and recent history
 
-- Checked-out branch: `vedant/tauri`, tracking `origin/vedant/tauri`; latest commit is `7633bea` (`updated handoff`). The committed tip is followed by uncommitted file-manager search/preview edits; do not treat those edits as committed branch history.
+- Checked-out branch: `vedant/tauri`, tracking `origin/vedant/tauri`; latest commit is `584c7dd` (`file search bar,txt preview,image preview,file security updated`).
 - Recent relevant branch commits include `02a8951` (screen capture permission/lifecycle), `4816cb5` (cross-platform file system), `51106fe` (application launching), and `ffd9a62` (dynamic CPU/RAM monitoring).
-- At this snapshot, `App.jsx` contains developer test sections for system, memory, CPU, application launch, file manager, and screen capture. Memory/CPU poll every two seconds. It does not render an AI assistant panel. The working tree has modifications to the file manager UI/services and Rust file commands/models/services, plus a new image-preview model and Cargo dependency changes.
+- At this snapshot, `App.jsx` contains developer test sections for system, memory, CPU, application launch, file manager, and screen capture, including file search and text/image preview. Memory/CPU poll every two seconds. It does not render an AI assistant panel. The working tree was clean.
 - Relevant modules include frontend system-control services for system, memory, and CPU data; Rust commands, services, and serializable models for the same categories.
 - `README.md` at the repository root is only a project title. The app README remains the default Tauri + React template.
 - Rust build artifacts under `src-tauri/target` are generated output, not feature implementation.
@@ -63,14 +63,13 @@ On this branch, the frontend feature folders cover system control and screen vis
 
 ## Suggested next steps
 
-1. Complete and verify the current uncommitted file search and text/image preview work, including native/frontend command wiring and path/size restrictions.
-2. Fix screen permission synchronization by importing and using `getScreenCapturePermission` in `App.jsx`; review permission and screenshot lifecycle behavior.
-3. Review automatic CPU/RAM polling and CPU measurement; add loading/stale-request handling where useful.
-4. Replace the developer test page with the first product UI milestone: the movable pixel-cat companion window described in the PRD.
-5. Define how separately developed assistant work will be integrated into this branch; implement and configure an AI backend before claiming end-to-end AI behavior.
-6. Before expanding desktop actions, define allowlisted tools, input validation, explicit confirmation for sensitive actions, and Tauri capability boundaries. Do not execute arbitrary AI-generated shell commands.
-7. Add user-triggered screen analysis and clarify privacy/permission behavior; current capture does not analyze screen contents.
-8. Refresh this snapshot after meaningful implementation changes, grounding status claims in current source or recorded decisions.
+1. Build and exercise file search and text/image previews on supported platforms, including approval boundaries and oversized/unsupported files.
+2. Review automatic CPU/RAM polling and CPU measurement; add loading/stale-request handling where useful.
+3. Replace the developer test page with the first product UI milestone: the movable pixel-cat companion window described in the PRD.
+4. Define how separately developed assistant work will be integrated into this branch; implement and configure an AI backend before claiming end-to-end AI behavior.
+5. Before expanding desktop actions, define allowlisted tools, input validation, explicit confirmation for sensitive actions, and Tauri capability boundaries. Do not execute arbitrary AI-generated shell commands.
+6. Add user-triggered screen analysis and clarify privacy/permission behavior; current capture does not analyze screen contents.
+7. Refresh this snapshot after meaningful implementation changes, grounding status claims in current source or recorded decisions.
 ## Guidance for AI collaborators
 
 - Read this handoff first, then inspect the relevant source files before editing.
