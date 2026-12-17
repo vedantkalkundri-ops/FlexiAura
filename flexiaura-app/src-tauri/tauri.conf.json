@@ -18,7 +18,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:",
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://localhost:3000 http://127.0.0.1:3000; img-src 'self' asset: http://asset.localhost data: blob:",
       "assetProtocol": {
         "enable": true,
         "scope": [
