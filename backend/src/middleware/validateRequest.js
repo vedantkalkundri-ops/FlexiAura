@@ -52,13 +52,83 @@ function validateMessage(value) {
   return message;
 }
 
+function validateContextObject(value, field) {
+  if (value === undefined) return {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw createHttpError(400, "INVALID_DESKTOP_CONTEXT", `${field} must be an object.`);
+  }
+  return value;
+}
+
+function validateContextString(value, field, maxLength = 128) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !value.trim() || value.length > maxLength) {
+    throw createHttpError(400, "INVALID_DESKTOP_CONTEXT", `${field} must be a non-empty string of at most ${maxLength} characters.`);
+  }
+  return value.trim();
+}
+
+function validateContextNumber(value, field, { integer = false, max = Number.MAX_SAFE_INTEGER } = {}) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > max || (integer && !Number.isInteger(value))) {
+    throw createHttpError(400, "INVALID_DESKTOP_CONTEXT", `${field} must be a valid non-negative number.`);
+  }
+  return value;
+}
+
+function validateDesktopContext(value) {
+  if (value === undefined || value === null) return null;
+  const input = validateContextObject(value, "desktopContext");
+  const result = {};
+
+  if (input.systemInfo !== undefined) {
+    const system = validateContextObject(input.systemInfo, "desktopContext.systemInfo");
+    result.systemInfo = {
+      operatingSystem: validateContextString(system.operatingSystem, "operatingSystem", 80),
+      architecture: validateContextString(system.architecture, "architecture", 80),
+      hostname: validateContextString(system.hostname, "hostname", 255),
+    };
+  }
+
+  if (input.memoryInfo !== undefined) {
+    const memory = validateContextObject(input.memoryInfo, "desktopContext.memoryInfo");
+    result.memoryInfo = {
+      totalMemory: validateContextNumber(memory.totalMemory, "totalMemory"),
+      usedMemory: validateContextNumber(memory.usedMemory, "usedMemory"),
+      availableMemory: validateContextNumber(memory.availableMemory, "availableMemory"),
+      usagePercentage: validateContextNumber(memory.usagePercentage, "usagePercentage", { max: 100 }),
+    };
+  }
+
+  if (input.cpuInfo !== undefined) {
+    const cpu = validateContextObject(input.cpuInfo, "desktopContext.cpuInfo");
+    result.cpuInfo = {
+      cpuName: validateContextString(cpu.cpuName, "cpuName", 160),
+      cpuUsage: validateContextNumber(cpu.cpuUsage, "cpuUsage", { max: 100 }),
+      coreCount: validateContextNumber(cpu.coreCount, "coreCount", { integer: true, max: 4096 }),
+      frequency: validateContextNumber(cpu.frequency, "frequency"),
+    };
+  }
+
+  if (input.unavailable !== undefined) {
+    const allowedUnavailable = new Set(["systemInfo", "memoryInfo", "cpuInfo"]);
+    if (!Array.isArray(input.unavailable) || input.unavailable.length > 3 || input.unavailable.some((item) => !allowedUnavailable.has(item))) {
+      throw createHttpError(400, "INVALID_DESKTOP_CONTEXT", "desktopContext.unavailable contains an unsupported tool name.");
+    }
+    result.unavailable = [...new Set(input.unavailable)];
+  }
+
+  return Object.keys(result).length > 0 ? result : null;
+}
+
 export function validateChatRequest(req, res, next) {
   try {
     const body = req.body || {};
     const sessionId = validateSessionId(body.sessionId, { required: false });
     const message = validateMessage(body.message);
+    const desktopContext = validateDesktopContext(body.desktopContext);
 
-    req.validated = { sessionId, message };
+    req.validated = { sessionId, message, desktopContext };
     return next();
   } catch (error) {
     return next(error);

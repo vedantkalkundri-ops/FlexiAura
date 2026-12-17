@@ -3,6 +3,10 @@ import {
   resetConversation,
   sendChatMessage,
 } from "../services/aiService";
+import {
+  collectDesktopContext,
+  formatDesktopContextReply,
+} from "../../system-control/services/desktopContextService.js";
 
 function createId() {
   if (globalThis.crypto?.randomUUID) {
@@ -48,11 +52,18 @@ export function useAssistant({ initialSessionId } = {}) {
 
       const controller = new AbortController();
       requestRef.current = controller;
+      let desktopContext = null;
 
       try {
+        desktopContext = await collectDesktopContext(message);
+        if (controller.signal.aborted) {
+          throw new DOMException("Request was cancelled.", "AbortError");
+        }
+
         const data = await sendChatMessage({
           sessionId,
           message,
+          desktopContext,
           signal: controller.signal,
         });
 
@@ -67,6 +78,16 @@ export function useAssistant({ initialSessionId } = {}) {
       } catch (requestError) {
         if (requestError.name === "AbortError") {
           return null;
+        }
+
+        if (desktopContext) {
+          const assistantMessage = {
+            id: createId(),
+            role: "assistant",
+            content: `The AI service is unavailable, but I read this directly from your computer:\n${formatDesktopContextReply(desktopContext)}`,
+          };
+          setMessages((previous) => [...previous, assistantMessage]);
+          return assistantMessage;
         }
 
         setError({

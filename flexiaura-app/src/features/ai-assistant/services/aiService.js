@@ -39,11 +39,11 @@ async function request(path, options = {}) {
   return data;
 }
 
-export async function sendChatMessage({ sessionId, message, signal }) {
+export async function sendChatMessage({ sessionId, message, desktopContext, signal }) {
   return request("/api/ai/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sessionId, message }),
+    body: JSON.stringify({ sessionId, message, ...(desktopContext ? { desktopContext } : {}) }),
     signal,
   });
 }
