@@ -113,6 +113,8 @@ function App() {
   }
 
   useEffect(() => {
+    fetchSystemInfo();
+
     // Fetch information immediately when the app opens
     fetchMemoryInfo();
     fetchCpuInfo();
@@ -424,6 +426,7 @@ function App() {
         handleNewChat={() => { setActiveView("assistant"); setShowHistory(false); setNewChatToken((token) => token + 1); }}
         showHistory={showHistory}
         setShowHistory={setShowHistory}
+        systemName={systemInfo?.hostname}
         activeView={activeView}
         onOpenAssistant={() => { setActiveView("assistant"); setShowHistory(false); }}
         onOpenHistory={() => { setActiveView("assistant"); setShowHistory(true); }}

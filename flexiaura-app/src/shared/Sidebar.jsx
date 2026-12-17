@@ -15,6 +15,7 @@ function Sidebar({
   handleNewChat,
   showHistory,
   setShowHistory,
+  systemName,
   activeView,
   onOpenAssistant,
   onOpenHistory,
@@ -24,6 +25,8 @@ function Sidebar({
   onOpenTools,
 }) {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const displayName = systemName?.trim() || "My Workspace";
+  const avatarInitial = Array.from(displayName)[0]?.toLocaleUpperCase() || "?";
 
   const openSettings = () => {
     setShowProfileMenu(false);
@@ -122,11 +125,11 @@ function Sidebar({
             }
             aria-expanded={showProfileMenu}
           >
-            <div className="profile-avatar">S</div>
+            <div className="profile-avatar">{avatarInitial}</div>
 
             <div className="profile-info">
-              <h4>My Workspace</h4>
-              <p>Personal assistant</p>
+              <h4 title={displayName}>{displayName}</h4>
+              <p>System profile</p>
             </div>
 
             <ChevronDown
@@ -143,8 +146,8 @@ function Sidebar({
               <div className="profile-dropdown-header">
                 <User size={17} />
                 <div>
-                  <strong>My Workspace</strong>
-                  <span>Personal assistant</span>
+                  <strong>{displayName}</strong>
+                  <span> System profile</span>
                 </div>
               </div>
 

@@ -1,8 +1,8 @@
 
 .floating-assistant {
   position: fixed;
-  right: 30px;
-  bottom: 30px;
+  right: 18px;
+  bottom: 18px;
   z-index: 9999;
   font-family: Inter, sans-serif;
 }
@@ -30,8 +30,9 @@
   position: absolute;
   right: 0;
   bottom: 85px;
-  width: 350px;
-  height: 490px;
+  width: min(350px, calc(100vw - 88px));
+  height: min(490px, calc(100dvh - 120px));
+  max-height: calc(100dvh - 120px);
   background: #15131f;
   border: 1px solid #393149;
   border-radius: 20px;

@@ -2,12 +2,14 @@ Open two PowerShell terminals.
 
 1. Start the backend
 cd E:\FlexiAura\backend
-npm.cmd ci
-npm.cmd run dev
+
+npm run dev
+
 Leave this terminal running. Check that GEMINI_API_KEY= in backend/.env contains your key.
 
 2. Start the desktop app
 cd E:\FlexiAura\flexiaura-app
-npm.cmd ci
-npm.cmd run tauri -- dev
+
+npm run tauri dev
+
 The app should open. Send a chat message to verify AI replies. Press Ctrl+C in each terminal to stop the backend and app.
