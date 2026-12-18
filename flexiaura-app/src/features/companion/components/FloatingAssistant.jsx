@@ -1,21 +1,104 @@
 import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { emitTo } from "@tauri-apps/api/event";
 import { MessageCircle, X, Sparkles, Mic, Send } from "lucide-react";
 import { useAssistant } from "../../ai-assistant/hooks/useAssistant";
 import { useSpeechRecognition } from "../../voice/hooks/useSpeechRecognition";
+import { useWakeWord } from "../../voice/hooks/useWakeWord";
 import "./FloatingAssistant.css";
 
 const STORAGE_KEY = "flexiaura-conversations";
 
-function FloatingAssistant({ onStateChange = () => {} }) {
+function FloatingAssistant({
+  onStateChange = () => {},
+  showOrb = true,
+  renderPopup = true,
+  enableWakeWord = true,
+  autoStartWakeWord = false,
+  initialOpen = false,
+  wakeRequest = null,
+  wakeStatus = null,
+  windowMode = false,
+  onCloseRequested,
+}) {
   const assistant = useAssistant();
   const speech = useSpeechRecognition({ lang: "en-US" });
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(initialOpen);
   const [message, setMessage] = useState("");
   const popupContentRef = useRef(null);
+  const wakeCaptureRef = useRef(false);
+  const manualCaptureRef = useRef(false);
+  const speechStartedRef = useRef(false);
+  const processedWakeRequestRef = useRef(null);
+  const wakeWord = useWakeWord({
+    onWake: handleWake,
+    lang: "en-US",
+    active: enableWakeWord,
+    autoStart: autoStartWakeWord,
+  });
+
+  useEffect(() => {
+    if (renderPopup || !window.__TAURI_INTERNALS__) return;
+    emitTo("orb", "wake-status", {
+      isListening: wakeWord.isListening,
+      error: wakeWord.error,
+    }).catch(() => {});
+  }, [renderPopup, wakeWord.isListening, wakeWord.error]);
 
   useEffect(() => {
     if (speech.transcript) setMessage(speech.transcript);
   }, [speech.transcript]);
+
+  useEffect(() => {
+    if (!enableWakeWord || !window.__TAURI_INTERNALS__) return undefined;
+    let cancelled = false;
+    const unlisteners = [];
+    Promise.all([
+      listen("assistant-popup-opened", () => wakeWord.pause()),
+      listen("assistant-popup-closed", () => wakeWord.resume()),
+    ]).then((stops) => {
+      if (cancelled) stops.forEach((stop) => stop());
+      else unlisteners.push(...stops);
+    }).catch((error) => console.error("Could not listen for assistant window events:", error));
+    return () => {
+      cancelled = true;
+      unlisteners.forEach((stop) => stop());
+    };
+  }, [enableWakeWord, wakeWord.pause, wakeWord.resume]);
+
+  useEffect(() => {
+    if (wakeRequest && processedWakeRequestRef.current !== wakeRequest.timestamp) {
+      processedWakeRequestRef.current = wakeRequest.timestamp;
+      handleWake(wakeRequest.command || "");
+    }
+  }, [wakeRequest]);
+
+  useEffect(() => {
+    if (speech.isListening) {
+      speechStartedRef.current = true;
+      return;
+    }
+
+    if (!speechStartedRef.current) return;
+    speechStartedRef.current = false;
+
+    if (wakeCaptureRef.current) {
+      wakeCaptureRef.current = false;
+      if (speech.transcript.trim()) {
+        void sendMessage(speech.transcript);
+      } else {
+        onStateChange("idle");
+        wakeWord.resume();
+      }
+      return;
+    }
+
+    if (manualCaptureRef.current) {
+      manualCaptureRef.current = false;
+      wakeWord.resume();
+    }
+  }, [speech.isListening, speech.transcript]);
 
   useEffect(() => {
     popupContentRef.current?.scrollTo({
@@ -49,38 +132,109 @@ function FloatingAssistant({ onStateChange = () => {} }) {
   }, [assistant.messages, assistant.sessionId]);
 
   function closeAura() {
+    if (onCloseRequested) {
+      speech.stopListening();
+      speech.resetTranscript();
+      assistant.startNewSession();
+      onCloseRequested();
+      onStateChange("idle");
+      return;
+    }
     setIsOpen(false);
     setMessage("");
+    wakeCaptureRef.current = false;
+    manualCaptureRef.current = false;
     speech.stopListening();
     speech.resetTranscript();
     assistant.startNewSession();
+    if (wakeWord.isEnabled) wakeWord.resume();
     onStateChange("idle");
   }
 
-  async function sendMessage() {
-    const content = message.trim();
-    if (!content || assistant.isLoading) return;
+  function handleWake(command) {
+    if (!renderPopup && window.__TAURI_INTERNALS__) {
+      wakeWord.pause();
+      onStateChange(command ? "thinking" : "listening");
+      void invoke("set_desktop_orb_expanded", { expanded: true })
+        .then(() => emitTo("orb", "wake-assistant", { command }))
+        .catch((error) => {
+          console.error("Could not show Aura after wake phrase:", error);
+          wakeWord.resume();
+          onStateChange("idle");
+        });
+      return;
+    }
+
+    setIsOpen(true);
+    setMessage(command);
+
+    if (command) {
+      onStateChange("thinking");
+      void sendMessage(command);
+      return;
+    }
+
+    wakeCaptureRef.current = true;
+    speechStartedRef.current = false;
+    onStateChange("listening");
+    window.setTimeout(() => {
+      const started = speech.startListening();
+      if (!started) {
+        wakeCaptureRef.current = false;
+        onStateChange("idle");
+        wakeWord.resume();
+      }
+    }, 250);
+  }
+
+  async function sendMessage(rawMessage = message) {
+    const content = rawMessage.trim();
+    if (!content) return;
+    if (assistant.isLoading) {
+      wakeWord.resume();
+      return;
+    }
+    wakeWord.pause();
     speech.stopListening();
     speech.resetTranscript();
+    wakeCaptureRef.current = false;
+    manualCaptureRef.current = false;
     setMessage("");
     onStateChange("thinking");
     await assistant.sendMessage(content);
     onStateChange("idle");
+    wakeWord.resume();
+  }
+
+  function handleVoiceButton() {
+    if (speech.isListening) {
+      speech.stopListening();
+      return;
+    }
+
+    wakeWord.pause();
+    manualCaptureRef.current = true;
+    if (!speech.startListening()) {
+      manualCaptureRef.current = false;
+      wakeWord.resume();
+    }
   }
 
   return (
-    <div className="floating-assistant">
-      <button
-        className="floating-orb"
-        type="button"
-        aria-label={isOpen ? "Close Aura chat" : "Open Aura chat"}
-        onClick={() => setIsOpen((open) => !open)}
-      >
-        {isOpen ? <X size={25} /> : <MessageCircle size={25} />}
-      </button>
+    <div className={`floating-assistant${windowMode ? " assistant-window-mode" : ""}`}>
+      {showOrb && (
+        <button
+          className="floating-orb"
+          type="button"
+          aria-label={isOpen ? "Close Aura chat" : "Open Aura chat"}
+          onClick={() => setIsOpen((open) => !open)}
+        >
+          {isOpen ? <X size={25} /> : <MessageCircle size={25} />}
+        </button>
+      )}
 
-      {isOpen && (
-        <div className="assistant-popup">
+      {renderPopup && isOpen && (
+        <div className={`assistant-popup${windowMode ? " assistant-popup-window" : ""}`}>
           <div className="popup-header">
             <div className="popup-brand">
               <div className="aura-small-icon"><Sparkles size={18} /></div>
@@ -111,14 +265,31 @@ function FloatingAssistant({ onStateChange = () => {} }) {
               onChange={(event) => setMessage(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Enter") void sendMessage(); }}
             />
-            <button className="mic-button" type="button" disabled={!speech.isSupported} aria-pressed={speech.isListening} title={speech.isSupported ? "Voice input" : "Voice input is not supported"} onClick={() => speech.isListening ? speech.stopListening() : speech.startListening()}>
+            <button className="mic-button" type="button" disabled={!speech.isSupported} aria-pressed={speech.isListening} title={speech.isSupported ? "Voice input" : "Voice input is not supported"} onClick={handleVoiceButton}>
               <Mic size={17} />
             </button>
             <button className="popup-send" type="button" disabled={assistant.isLoading || !message.trim()} onClick={() => void sendMessage()} aria-label="Send message">
               <Send size={16} />
             </button>
           </div>
-          <div className="popup-footer">Powered by FlexiAura</div>
+          {enableWakeWord && <div className="wake-control">
+            <div className="wake-copy">
+              <strong>Hey Aura</strong>
+              <span>{wakeWord.error || (!wakeWord.isSupported ? "Voice wake-up is unsupported in this runtime" : wakeWord.isListening ? "Listening for the wake phrase" : wakeWord.isEnabled ? "Wake phrase is on" : "Enable voice wake-up")}</span>
+            </div>
+            <button
+              className="wake-toggle"
+              type="button"
+              disabled={!wakeWord.isSupported}
+              aria-pressed={wakeWord.isEnabled}
+              onClick={() => wakeWord.isEnabled && !wakeWord.error ? wakeWord.disable() : wakeWord.enable()}
+            >
+              {wakeWord.isEnabled && !wakeWord.error ? "Turn off" : wakeWord.isEnabled ? "Retry" : "Enable"}
+            </button>
+          </div>}
+          <div className="popup-footer">
+            {windowMode && wakeStatus?.error ? wakeStatus.error : "Powered by FlexiAura"}
+          </div>
         </div>
       )}
     </div>

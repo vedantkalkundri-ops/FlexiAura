@@ -1,0 +1,74 @@
+html:has(.desktop-orb-root),
+body:has(.desktop-orb-root),
+body:has(.desktop-orb-root) #root {
+  width: 76px;
+  height: 76px;
+  min-width: 76px;
+  min-height: 76px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent !important;
+}
+
+html:has(.desktop-orb-root.is-expanded),
+body:has(.desktop-orb-root.is-expanded),
+body:has(.desktop-orb-root.is-expanded) #root {
+  width: 380px;
+  height: 560px;
+  min-width: 380px;
+  min-height: 560px;
+}
+
+.desktop-orb-root {
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  background: transparent;
+}
+
+.desktop-orb-root.is-expanded {
+  display: block;
+  width: 380px;
+  height: 560px;
+}
+
+.desktop-orb-button {
+  position: relative;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid #c3aaff;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #9369f5, #5432b5);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 0 24px #8255e799;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.desktop-orb-button:hover {
+  transform: scale(1.08);
+  box-shadow: 0 0 32px #946bff;
+}
+
+.desktop-orb-button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+
+.desktop-orb-sparkle {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+  border: 1px solid #ffffff75;
+  border-radius: 50%;
+  background: #6842c4;
+}

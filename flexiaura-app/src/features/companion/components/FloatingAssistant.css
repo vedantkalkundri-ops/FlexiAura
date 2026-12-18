@@ -44,6 +44,24 @@
   animation: popupAppear 0.25s ease;
 }
 
+.floating-assistant.assistant-window-mode {
+  position: static;
+  width: 100%;
+  height: 100%;
+  font-family: Inter, sans-serif;
+}
+
+.assistant-popup.assistant-popup-window {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: 100dvh;
+  border: 1px solid #393149;
+  border-radius: 18px;
+  animation: none;
+}
+
 @keyframes popupAppear {
   from {
     opacity: 0;
@@ -218,6 +236,52 @@
   font-size: 9px;
   color: #837895;
   border-top: 1px solid #302a3d;
+}
+
+.wake-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid #302a3d;
+  background: #191622;
+}
+
+.wake-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wake-copy strong {
+  color: #e8e0f7;
+  font-size: 11px;
+}
+
+.wake-copy span {
+  overflow: hidden;
+  color: #a39ab8;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wake-toggle {
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  border: 1px solid #6047a1;
+  border-radius: 8px;
+  background: #34264f;
+  color: #eee8ff;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.wake-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 @media (max-width: 420px) {

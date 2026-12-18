@@ -998,12 +998,17 @@ function App() {
                   handleTalkToAura={() => document.querySelector(".chat-input-area input")?.focus()}
                 />
                 {showWorkspacePanel && <WorkspacePanel />}
-                <FloatingAssistant onStateChange={setCompanionState} />
               </>
             )}
           </main>
         )}
       </div>
+      <FloatingAssistant
+        showOrb={!window.__TAURI_INTERNALS__}
+        renderPopup={!window.__TAURI_INTERNALS__}
+        autoStartWakeWord={Boolean(window.__TAURI_INTERNALS__)}
+        onStateChange={setCompanionState}
+      />
       <SettingsPanel isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} theme={theme} setTheme={setTheme} />
     </div>
   );

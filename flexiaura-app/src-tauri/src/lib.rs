@@ -1,4 +1,4 @@
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 mod commands {
     pub mod system;
@@ -39,6 +39,46 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+#[tauri::command]
+fn set_desktop_orb_expanded(app: tauri::AppHandle, expanded: bool) -> Result<(), String> {
+    let orb = app
+        .get_webview_window("orb")
+        .ok_or_else(|| "Desktop orb window was not found".to_string())?;
+    let (width, height) = if expanded { (380.0, 560.0) } else { (76.0, 76.0) };
+    let monitor = orb
+        .current_monitor()
+        .map_err(|error| error.to_string())?
+        .or(app.primary_monitor().map_err(|error| error.to_string())?);
+
+    if let Some(monitor) = monitor {
+        let scale = monitor.scale_factor();
+        let monitor_position = monitor.position();
+        let monitor_size = monitor.size();
+        let x = (monitor_position.x as f64 + monitor_size.width as f64
+            - width * scale - 14.0 * scale)
+            / scale;
+        let y = (monitor_position.y as f64 + monitor_size.height as f64
+            - height * scale - 14.0 * scale)
+            / scale;
+        orb.set_position(tauri::LogicalPosition::new(x, y))
+            .map_err(|error| error.to_string())?;
+    }
+
+    orb.set_size(tauri::LogicalSize::new(width, height))
+        .map_err(|error| error.to_string())?;
+    orb.show().map_err(|error| error.to_string())?;
+
+    if expanded {
+        orb.set_focus().map_err(|error| error.to_string())?;
+        app.emit_to("main", "assistant-popup-opened", ())
+            .map_err(|error| error.to_string())?;
+    } else {
+        app.emit_to("main", "assistant-popup-closed", ())
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -48,8 +88,42 @@ pub fn run() {
         .manage(std::sync::Mutex::new(false))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let (x, y) = if let Some(monitor) = app.primary_monitor()? {
+                let scale = monitor.scale_factor();
+                let monitor_position = monitor.position();
+                let monitor_size = monitor.size();
+                (
+                    (monitor_position.x as f64 + monitor_size.width as f64 - 90.0 * scale)
+                        / scale,
+                    (monitor_position.y as f64 + monitor_size.height as f64 - 110.0 * scale)
+                        / scale,
+                )
+            } else {
+                (900.0, 700.0)
+            };
+
+            tauri::WebviewWindowBuilder::new(
+                app,
+                "orb",
+                tauri::WebviewUrl::App("index.html".into()),
+            )
+            .title("FlexiAura Orb")
+            .inner_size(76.0, 76.0)
+            .position(x, y)
+            .decorations(false)
+            .transparent(true)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(false)
+            .build()?;
+
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             greet,
+            set_desktop_orb_expanded,
             commands::system::get_system_info,
             commands::memory::get_memory_info,
             commands::cpu::get_cpu_info,
