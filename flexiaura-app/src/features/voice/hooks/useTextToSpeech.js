@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   isSpeechSynthesisSupported,
   speakText,
@@ -10,6 +10,7 @@ export function useTextToSpeech({ lang = "en-US", rate = 1, pitch = 1 } = {}) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [error, setError] = useState(null);
+  const activeUtteranceRef = useRef(null);
 
   const speak = useCallback(
     (text) => {
@@ -24,22 +25,42 @@ export function useTextToSpeech({ lang = "en-US", rate = 1, pitch = 1 } = {}) {
 
       setError(null);
 
-      return speakText(text, {
+      const utterance = speakText(text, {
         lang,
         rate,
         pitch,
-        onStart: () => setIsSpeaking(true),
-        onEnd: () => setIsSpeaking(false),
-        onError: () => {
-          setError("Unable to play the spoken response.");
-          setIsSpeaking(false);
+        onStart: () => {
+          if (activeUtteranceRef.current === utterance) {
+            setIsSpeaking(true);
+          }
+        },
+        onEnd: () => {
+          if (activeUtteranceRef.current === utterance) {
+            activeUtteranceRef.current = null;
+            setIsSpeaking(false);
+          }
+        },
+        onError: (eventError) => {
+          if (eventError === "canceled" || eventError === "interrupted") {
+            return;
+          }
+
+          if (activeUtteranceRef.current === utterance) {
+            activeUtteranceRef.current = null;
+            setError("Unable to play the spoken response.");
+            setIsSpeaking(false);
+          }
         },
       });
+
+      activeUtteranceRef.current = utterance;
+      return utterance;
     },
     [isMuted, isSupported, lang, pitch, rate],
   );
 
   const stop = useCallback(() => {
+    activeUtteranceRef.current = null;
     stopSpeaking();
     setIsSpeaking(false);
   }, []);
@@ -47,6 +68,7 @@ export function useTextToSpeech({ lang = "en-US", rate = 1, pitch = 1 } = {}) {
   const toggleMute = useCallback(() => {
     setIsMuted((previous) => {
       if (!previous) {
+        activeUtteranceRef.current = null;
         stopSpeaking();
         setIsSpeaking(false);
       }
@@ -59,6 +81,7 @@ export function useTextToSpeech({ lang = "en-US", rate = 1, pitch = 1 } = {}) {
 
   useEffect(() => {
     return () => {
+      activeUtteranceRef.current = null;
       stopSpeaking();
     };
   }, []);

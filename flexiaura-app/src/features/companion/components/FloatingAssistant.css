@@ -106,11 +106,63 @@
   color: #a39ab8;
 }
 
+.popup-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popup-voice-toggle {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #393149;
+  border-radius: 9px;
+  background: #211d2d;
+  color: #a39ab8;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.popup-voice-toggle:hover:not(:disabled) {
+  background: #34264f;
+  border-color: #7c56d8;
+  color: white;
+}
+
+.popup-voice-toggle.is-enabled {
+  background: #34264f;
+  border-color: #8b5cf6;
+  color: #e7ddff;
+}
+
+.popup-voice-toggle.is-speaking {
+  box-shadow: 0 0 12px #8b5cf688;
+  animation: voicePulse 1.4s ease-in-out infinite;
+}
+
+.popup-voice-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@keyframes voicePulse {
+  0%, 100% {
+    box-shadow: 0 0 8px #8b5cf666;
+  }
+  50% {
+    box-shadow: 0 0 16px #a78bfa;
+  }
+}
+
 .close-popup {
   background: transparent;
   color: #aaa1bd;
   border: none;
   cursor: pointer;
+  display: grid;
+  place-items: center;
 }
 
 .popup-content {
@@ -157,6 +209,44 @@
   border-radius: 12px;
   background: #272235;
   color: #e4dcef;
+}
+
+.popup-message.assistant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.popup-message-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.popup-message-speak {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #413756;
+  border-radius: 7px;
+  background: #1d1928;
+  color: #b7a8db;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.popup-message-speak:hover {
+  background: #34264f;
+  border-color: #8b5cf6;
+  color: white;
+}
+
+.popup-message-speak.is-speaking {
+  background: #4e3588;
+  border-color: #a78bfa;
+  color: white;
 }
 
 .popup-message.user {

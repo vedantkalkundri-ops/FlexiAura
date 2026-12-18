@@ -2,13 +2,31 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { emitTo } from "@tauri-apps/api/event";
-import { MessageCircle, X, Sparkles, Mic, Send } from "lucide-react";
+import { MessageCircle, X, Sparkles, Mic, Send, Volume2, VolumeX, Square } from "lucide-react";
 import { useAssistant } from "../../ai-assistant/hooks/useAssistant";
 import { useSpeechRecognition } from "../../voice/hooks/useSpeechRecognition";
+import { useTextToSpeech } from "../../voice/hooks/useTextToSpeech";
 import { useWakeWord } from "../../voice/hooks/useWakeWord";
 import "./FloatingAssistant.css";
 
 const STORAGE_KEY = "flexiaura-conversations";
+const VOICE_REPLIES_STORAGE_KEY = "flexiaura-voice-replies";
+
+function readVoiceRepliesPreference() {
+  try {
+    return localStorage.getItem(VOICE_REPLIES_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveVoiceRepliesPreference(enabled) {
+  try {
+    localStorage.setItem(VOICE_REPLIES_STORAGE_KEY, String(enabled));
+  } catch {
+    // Voice replies still work for the current session if storage is unavailable.
+  }
+}
 
 function FloatingAssistant({
   onStateChange = () => {},
@@ -24,19 +42,28 @@ function FloatingAssistant({
 }) {
   const assistant = useAssistant();
   const speech = useSpeechRecognition({ lang: "en-US" });
+  const textToSpeech = useTextToSpeech({ lang: "en-US" });
   const [isOpen, setIsOpen] = useState(initialOpen);
   const [message, setMessage] = useState("");
+  const [voiceReplies, setVoiceReplies] = useState(readVoiceRepliesPreference);
+  const [speakingMessageId, setSpeakingMessageId] = useState(null);
   const popupContentRef = useRef(null);
   const wakeCaptureRef = useRef(false);
   const manualCaptureRef = useRef(false);
   const speechStartedRef = useRef(false);
   const processedWakeRequestRef = useRef(null);
+  const wasSpeakingRef = useRef(false);
+  const voiceRepliesRef = useRef(voiceReplies);
   const wakeWord = useWakeWord({
     onWake: handleWake,
     lang: "en-US",
     active: enableWakeWord,
     autoStart: autoStartWakeWord,
   });
+
+  useEffect(() => {
+    voiceRepliesRef.current = voiceReplies;
+  }, [voiceReplies]);
 
   useEffect(() => {
     if (renderPopup || !window.__TAURI_INTERNALS__) return;
@@ -101,6 +128,33 @@ function FloatingAssistant({
   }, [speech.isListening, speech.transcript]);
 
   useEffect(() => {
+    if (textToSpeech.isSpeaking) {
+      wasSpeakingRef.current = true;
+      wakeWord.pause();
+      onStateChange("speaking");
+      return;
+    }
+
+    if (!wasSpeakingRef.current) return;
+    wasSpeakingRef.current = false;
+    setSpeakingMessageId(null);
+    if (!assistant.isLoading && !speech.isListening) {
+      onStateChange("idle");
+      wakeWord.resume();
+    }
+  }, [textToSpeech.isSpeaking, assistant.isLoading, speech.isListening]);
+
+  useEffect(() => {
+    if (!textToSpeech.error) return;
+    wasSpeakingRef.current = false;
+    setSpeakingMessageId(null);
+    if (!assistant.isLoading && !speech.isListening) {
+      onStateChange("idle");
+      wakeWord.resume();
+    }
+  }, [textToSpeech.error, assistant.isLoading, speech.isListening]);
+
+  useEffect(() => {
     popupContentRef.current?.scrollTo({
       top: popupContentRef.current.scrollHeight,
       behavior: "smooth",
@@ -132,6 +186,9 @@ function FloatingAssistant({
   }, [assistant.messages, assistant.sessionId]);
 
   function closeAura() {
+    textToSpeech.stop();
+    wasSpeakingRef.current = false;
+    setSpeakingMessageId(null);
     if (onCloseRequested) {
       speech.stopListening();
       speech.resetTranscript();
@@ -151,6 +208,51 @@ function FloatingAssistant({
     onStateChange("idle");
   }
 
+  function speakReply(item) {
+    if (!item?.content?.trim() || !textToSpeech.isSupported) return false;
+    wakeWord.pause();
+    setSpeakingMessageId(item.id);
+    const utterance = textToSpeech.speak(item.content);
+    if (!utterance) {
+      setSpeakingMessageId(null);
+      onStateChange("idle");
+      wakeWord.resume();
+      return false;
+    }
+    onStateChange("speaking");
+    return true;
+  }
+
+  function toggleVoiceReplies() {
+    const next = !voiceReplies;
+    setVoiceReplies(next);
+    saveVoiceRepliesPreference(next);
+    if (!next) {
+      textToSpeech.stop();
+      wasSpeakingRef.current = false;
+      setSpeakingMessageId(null);
+      if (!assistant.isLoading && !speech.isListening) {
+        onStateChange("idle");
+        wakeWord.resume();
+      }
+      return;
+    }
+    textToSpeech.clearError();
+  }
+
+  function handleSpeakMessage(item) {
+    if (speakingMessageId === item.id && textToSpeech.isSpeaking) {
+      textToSpeech.stop();
+      wasSpeakingRef.current = false;
+      setSpeakingMessageId(null);
+      onStateChange("idle");
+      wakeWord.resume();
+      return;
+    }
+    speech.stopListening();
+    speakReply(item);
+  }
+
   function handleWake(command) {
     if (!renderPopup && window.__TAURI_INTERNALS__) {
       wakeWord.pause();
@@ -165,6 +267,9 @@ function FloatingAssistant({
       return;
     }
 
+    textToSpeech.stop();
+    wasSpeakingRef.current = false;
+    setSpeakingMessageId(null);
     setIsOpen(true);
     setMessage(command);
 
@@ -194,6 +299,9 @@ function FloatingAssistant({
       wakeWord.resume();
       return;
     }
+    textToSpeech.stop();
+    wasSpeakingRef.current = false;
+    setSpeakingMessageId(null);
     wakeWord.pause();
     speech.stopListening();
     speech.resetTranscript();
@@ -201,7 +309,11 @@ function FloatingAssistant({
     manualCaptureRef.current = false;
     setMessage("");
     onStateChange("thinking");
-    await assistant.sendMessage(content);
+    const reply = await assistant.sendMessage(content);
+    if (reply?.role === "assistant" && voiceRepliesRef.current && textToSpeech.isSupported) {
+      speakReply(reply);
+      return;
+    }
     onStateChange("idle");
     wakeWord.resume();
   }
@@ -212,6 +324,9 @@ function FloatingAssistant({
       return;
     }
 
+    textToSpeech.stop();
+    wasSpeakingRef.current = false;
+    setSpeakingMessageId(null);
     wakeWord.pause();
     manualCaptureRef.current = true;
     if (!speech.startListening()) {
@@ -240,7 +355,20 @@ function FloatingAssistant({
               <div className="aura-small-icon"><Sparkles size={18} /></div>
               <div><h3>FlexiAura</h3><span>Your AI Companion</span></div>
             </div>
-            <button className="close-popup" type="button" onClick={closeAura} aria-label="Close chat"><X size={19} /></button>
+            <div className="popup-header-actions">
+              <button
+                className={`popup-voice-toggle${voiceReplies && textToSpeech.isSupported ? " is-enabled" : ""}${textToSpeech.isSpeaking ? " is-speaking" : ""}`}
+                type="button"
+                disabled={!textToSpeech.isSupported}
+                aria-pressed={voiceReplies && textToSpeech.isSupported}
+                aria-label={!textToSpeech.isSupported ? "Voice replies are not supported" : voiceReplies ? "Disable voice replies" : "Enable voice replies"}
+                title={!textToSpeech.isSupported ? "Voice replies are not supported in this runtime" : voiceReplies ? "Voice replies on (click to turn off)" : "Voice replies off (click to turn on)"}
+                onClick={toggleVoiceReplies}
+              >
+                {voiceReplies && textToSpeech.isSupported ? <Volume2 size={17} /> : <VolumeX size={17} />}
+              </button>
+              <button className="close-popup" type="button" onClick={closeAura} aria-label="Close chat"><X size={19} /></button>
+            </div>
           </div>
 
           <div className="popup-content" ref={popupContentRef}>
@@ -250,10 +378,24 @@ function FloatingAssistant({
             <div className="popup-messages" aria-live="polite">
               {assistant.messages.length === 0 && <div className="popup-message assistant">Ask me anything. I can help with questions and everyday tasks.</div>}
               {assistant.messages.map((item) => (
-                <div key={item.id} className={`popup-message ${item.role}`}>{item.content}</div>
+                <div key={item.id} className={`popup-message ${item.role}`}>
+                  <div className="popup-message-text">{item.content}</div>
+                  {item.role === "assistant" && textToSpeech.isSupported && (
+                    <button
+                      className={`popup-message-speak${speakingMessageId === item.id && textToSpeech.isSpeaking ? " is-speaking" : ""}`}
+                      type="button"
+                      aria-label={speakingMessageId === item.id && textToSpeech.isSpeaking ? "Stop speaking reply" : "Speak reply"}
+                      title={speakingMessageId === item.id && textToSpeech.isSpeaking ? "Stop speaking" : "Read aloud"}
+                      onClick={() => handleSpeakMessage(item)}
+                    >
+                      {speakingMessageId === item.id && textToSpeech.isSpeaking ? <Square size={11} /> : <Volume2 size={13} />}
+                    </button>
+                  )}
+                </div>
               ))}
               {assistant.isLoading && <div className="popup-message assistant">Aura is thinking…</div>}
               {assistant.error && <div className="popup-error" role="alert">{assistant.error.message}</div>}
+              {textToSpeech.error && <div className="popup-error" role="alert">{textToSpeech.error}</div>}
             </div>
           </div>
 
