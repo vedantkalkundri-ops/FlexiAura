@@ -3,7 +3,8 @@ use std::fs;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-use crate::models::file_info::FileInfo;
+use crate::models::file_info::{CreatedFileInfo, FileInfo};
+use crate::services::document_builder;
 use crate::services::permission_service::ApprovedDirectories;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -395,4 +396,499 @@ pub fn read_image_preview(
         mime_type: mime_type.to_string(),
         data: encoded_data,
     })
+}
+
+const MAX_CREATE_FILE_SIZE: usize = 5 * 1024 * 1024;
+const BLOCKED_CREATE_EXTENSIONS: &[&str] = &[
+    "exe", "dll", "sys", "msi", "scr", "com", "pif", "reg", "cpl", "vbs",
+];
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL",
+    "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+fn validate_file_name(raw: &str) -> Result<String, String> {
+    let name = raw.trim().trim_matches('"').trim_matches('\'').trim();
+
+    if name.is_empty() {
+        return Err("Please provide a file name.".to_string());
+    }
+
+    if name.chars().count() > 255 {
+        return Err("File name is too long (maximum 255 characters).".to_string());
+    }
+
+    if name == "." || name == ".." {
+        return Err("Invalid file name.".to_string());
+    }
+
+    if name.ends_with('.') || name.ends_with(' ') {
+        return Err("File name cannot end with a dot or space.".to_string());
+    }
+
+    if name.chars().any(|ch| {
+        ch == '\0'
+            || ch.is_control()
+            || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+    }) {
+        return Err("File name contains invalid characters.".to_string());
+    }
+
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    if WINDOWS_RESERVED_NAMES.contains(&stem.as_str()) {
+        return Err(format!("'{name}' is a reserved Windows file name."));
+    }
+
+    if let Some(ext) = Path::new(name).extension().and_then(|e| e.to_str()) {
+        let lower = ext.to_ascii_lowercase();
+        if BLOCKED_CREATE_EXTENSIONS.contains(&lower.as_str()) {
+            return Err(format!(
+                "Creating '.{lower}' files is blocked for safety."
+            ));
+        }
+    }
+
+    Ok(name.to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn expand_user_profile(raw: &str) -> String {
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        raw.replace("%USERPROFILE%", &profile)
+            .replace("%userprofile%", &profile)
+    } else {
+        raw.to_string()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn query_windows_shell_folder(value_name: &str) -> Option<std::path::PathBuf> {
+    let output = std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            "/v",
+            value_name,
+        ])
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if !trimmed.to_ascii_lowercase().starts_with(&value_name.to_ascii_lowercase()) {
+            continue;
+        }
+        let mut parts = trimmed.splitn(3, "    ");
+        let _name = parts.next()?;
+        let _kind = parts.next()?;
+        let raw_path = parts.next()?.trim();
+        if raw_path.is_empty() {
+            continue;
+        }
+        let expanded = expand_user_profile(raw_path);
+        let candidate = std::path::PathBuf::from(expanded);
+        if candidate.is_dir() {
+            return Some(candidate);
+        }
+    }
+
+    None
+}
+
+fn resolve_known_folder(alias: &str) -> Option<std::path::PathBuf> {
+    let key = alias.trim().to_ascii_lowercase();
+
+    #[cfg(target_os = "windows")]
+    {
+        let home = std::env::var("USERPROFILE").ok().map(std::path::PathBuf::from);
+        let onedrive = std::env::var("OneDrive").ok().map(std::path::PathBuf::from);
+
+        let pick = |shell_key: Option<&str>, subfolder: &str| -> Option<std::path::PathBuf> {
+            if let Some(sk) = shell_key {
+                if let Some(found) = query_windows_shell_folder(sk) {
+                    return Some(found);
+                }
+            }
+            if let Some(h) = &home {
+                let direct = h.join(subfolder);
+                if direct.is_dir() {
+                    return Some(direct);
+                }
+                let od_home = h.join("OneDrive").join(subfolder);
+                if od_home.is_dir() {
+                    return Some(od_home);
+                }
+            }
+            if let Some(od) = &onedrive {
+                let od_path = od.join(subfolder);
+                if od_path.is_dir() {
+                    return Some(od_path);
+                }
+            }
+            home.as_ref().map(|h| h.join(subfolder))
+        };
+
+        return match key.as_str() {
+            "desktop" | "my desktop" => pick(Some("Desktop"), "Desktop"),
+            "documents" | "document" | "docs" | "my documents" => pick(Some("Personal"), "Documents"),
+            "downloads" | "download" | "my downloads" => pick(Some("{374DE290-123F-4565-9164-39C4925E467B}"), "Downloads"),
+            "pictures" | "picture" | "photos" | "images" | "my pictures" => pick(Some("My Pictures"), "Pictures"),
+            "music" | "my music" => pick(Some("My Music"), "Music"),
+            "videos" | "video" | "my videos" => pick(Some("My Video"), "Videos"),
+            "home" | "user" | "userprofile" | "profile" => home,
+            _ => None,
+        };
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let home = std::env::var("HOME").ok().map(std::path::PathBuf::from)?;
+        match key.as_str() {
+            "desktop" | "my desktop" => Some(home.join("Desktop")),
+            "documents" | "document" | "docs" | "my documents" => Some(home.join("Documents")),
+            "downloads" | "download" | "my downloads" => Some(home.join("Downloads")),
+            "pictures" | "picture" | "photos" | "images" | "my pictures" => Some(home.join("Pictures")),
+            "music" | "my music" => Some(home.join("Music")),
+            "videos" | "video" | "my videos" => Some(home.join("Videos")),
+            "home" | "user" | "profile" => Some(home),
+            _ => None,
+        }
+    }
+}
+
+fn parse_drive_shorthand(raw: &str) -> Option<std::path::PathBuf> {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    let bytes = trimmed.as_bytes();
+
+    // Matches "e", "e:", "e:\", "e:/"
+    if (bytes.len() == 1 && bytes[0].is_ascii_alphabetic())
+        || (bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+        || (bytes.len() == 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/'))
+    {
+        let letter = (bytes[0] as char).to_ascii_uppercase();
+        return Some(std::path::PathBuf::from(format!("{letter}:\\")));
+    }
+
+    // Matches "e drive", "e: drive", "drive e", "local disk e", "e drive/folder"
+    let normalized = raw.trim().replace('/', "\\");
+    let lower = normalized.to_ascii_lowercase();
+
+    for prefix in ["drive ", "local disk "] {
+        if let Some(rest) = lower.strip_prefix(prefix) {
+            let mut chars = rest.chars();
+            if let Some(letter) = chars.next() {
+                if letter.is_ascii_alphabetic() {
+                    let tail = rest[1..].trim_start_matches(':').trim_start_matches('\\').trim();
+                    let root = std::path::PathBuf::from(format!("{}:\\", letter.to_ascii_uppercase()));
+                    return if tail.is_empty() {
+                        Some(root)
+                    } else {
+                        let original_tail = &normalized[normalized.len() - tail.len()..];
+                        Some(root.join(original_tail))
+                    };
+                }
+            }
+        }
+    }
+
+    if let Some(idx) = lower.find(" drive") {
+        let head = lower[..idx].trim().trim_end_matches(':');
+        if head.len() == 1 && head.as_bytes()[0].is_ascii_alphabetic() {
+            let letter = head.chars().next()?.to_ascii_uppercase();
+            let after = normalized[idx + " drive".len()..]
+                .trim_start_matches('\\')
+                .trim();
+            let root = std::path::PathBuf::from(format!("{letter}:\\"));
+            return if after.is_empty() {
+                Some(root)
+            } else {
+                Some(root.join(after))
+            };
+        }
+    }
+
+    None
+}
+
+fn validate_subpath_components(subpath: &str) -> Result<std::path::PathBuf, String> {
+    let mut clean = std::path::PathBuf::new();
+    for segment in subpath.replace('/', "\\").split('\\') {
+        let part = segment.trim();
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            return Err("Parent directory traversal ('..') is not allowed in target location.".to_string());
+        }
+        if part.chars().any(|ch| {
+            ch == '\0'
+                || ch.is_control()
+                || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+        }) {
+            return Err(format!("Invalid folder name '{part}' in target location."));
+        }
+        clean.push(part);
+    }
+    Ok(clean)
+}
+
+fn resolve_target_directory(location: Option<&str>) -> Result<std::path::PathBuf, String> {
+    let raw = location
+        .unwrap_or("")
+        .trim()
+        .trim_matches('"')
+        .trim_matches('\'')
+        .trim();
+
+    if raw.is_empty() {
+        return resolve_known_folder("desktop")
+            .ok_or_else(|| "Could not locate your Desktop folder.".to_string());
+    }
+
+    // Direct known folder alias (e.g., "desktop", "documents")
+    if let Some(known) = resolve_known_folder(raw) {
+        return Ok(known);
+    }
+
+    // Known folder alias with subpath (e.g., "desktop/notes" or "documents\\school")
+    let normalized = raw.replace('/', "\\");
+    if let Some((first, rest)) = normalized.split_once('\\') {
+        if let Some(base) = resolve_known_folder(first) {
+            let subpath = validate_subpath_components(rest)?;
+            return Ok(base.join(subpath));
+        }
+    }
+
+    // Drive shorthand (e.g., "e drive", "E:", "drive e/projects")
+    if let Some(drive_path) = parse_drive_shorthand(raw) {
+        return Ok(drive_path);
+    }
+
+    // Explicit absolute path (e.g., "E:\\projects\\notes" or "C:\\Users\\Me\\Desktop")
+    let candidate = std::path::PathBuf::from(&normalized);
+    if candidate.is_absolute() {
+        if normalized.contains("..") {
+            return Err("Parent directory traversal ('..') is not allowed in target location.".to_string());
+        }
+        return Ok(candidate);
+    }
+
+    Err(format!(
+        "Could not resolve location '{raw}'. Try a folder name like Desktop, Documents, Downloads, a drive like E:\\, or a full folder path."
+    ))
+}
+
+#[cfg(target_os = "windows")]
+fn is_protected_system_path(path: &Path) -> bool {
+    let normalized = path
+        .to_string_lossy()
+        .replace('/', "\\")
+        .to_ascii_lowercase();
+    let trimmed = normalized.strip_prefix(r"\\?\").unwrap_or(&normalized);
+
+    let mut protected = vec![
+        r"c:\windows".to_string(),
+        r"c:\program files".to_string(),
+        r"c:\program files (x86)".to_string(),
+        r"c:\programdata".to_string(),
+    ];
+
+    for var in ["WINDIR", "SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"] {
+        if let Ok(value) = std::env::var(var) {
+            protected.push(value.replace('/', "\\").to_ascii_lowercase());
+        }
+    }
+
+    protected.iter().any(|root| {
+        let root = root.trim_end_matches('\\');
+        trimmed == root || trimmed.starts_with(&format!(r"{root}\"))
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_protected_system_path(path: &Path) -> bool {
+    let s = path.to_string_lossy();
+    ["/System", "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/etc"]
+        .iter()
+        .any(|root| s == *root || s.starts_with(&format!("{root}/")))
+}
+
+fn build_file_bytes(file_name: &str, content: &str) -> (Vec<u8>, String) {
+    let ext = Path::new(file_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    match ext.as_str() {
+        "docx" => (document_builder::build_docx(content), "Word document (.docx)".to_string()),
+        "doc" => (document_builder::build_rtf(content), "Word-compatible document (.doc)".to_string()),
+        "rtf" => (document_builder::build_rtf(content), "Rich Text document (.rtf)".to_string()),
+        "pdf" => (document_builder::build_pdf(content), "PDF document (.pdf)".to_string()),
+        "" => (content.as_bytes().to_vec(), "file".to_string()),
+        other => (content.as_bytes().to_vec(), format!(".{other} file")),
+    }
+}
+
+pub fn create_file(
+    file_name: &str,
+    location: Option<&str>,
+    content: Option<&str>,
+    overwrite: Option<bool>,
+) -> Result<CreatedFileInfo, String> {
+    let clean_name = validate_file_name(file_name)?;
+    let raw_content = content.unwrap_or("");
+
+    if raw_content.len() > MAX_CREATE_FILE_SIZE {
+        return Err("File content is too large (maximum 5 MB).".to_string());
+    }
+
+    let target_dir = resolve_target_directory(location)?;
+
+    if is_protected_system_path(&target_dir) {
+        return Err(format!(
+            "Refusing to create files inside a protected system folder: {}",
+            target_dir.display()
+        ));
+    }
+
+    // Verify drive root exists before creating subdirectories (e.g., E:\)
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(prefix) = target_dir.components().next() {
+            let root = std::path::PathBuf::from(prefix.as_os_str()).join("\\");
+            if !root.exists() {
+                return Err(format!(
+                    "Drive {} does not exist on this computer.",
+                    root.display()
+                ));
+            }
+        }
+    }
+
+    if !target_dir.exists() {
+        fs::create_dir_all(&target_dir)
+            .map_err(|error| format!("Could not create folder '{}': {error}", target_dir.display()))?;
+    }
+
+    if !target_dir.is_dir() {
+        return Err(format!("'{}' is not a folder.", target_dir.display()));
+    }
+
+    let target_path = target_dir.join(&clean_name);
+
+    if is_protected_system_path(&target_path) {
+        return Err("Refusing to write inside a protected system folder.".to_string());
+    }
+
+    if target_path.exists() && !overwrite.unwrap_or(false) {
+        return Err(format!(
+            "A file named '{clean_name}' already exists at {}.",
+            target_path.display()
+        ));
+    }
+
+    let (bytes, file_type) = build_file_bytes(&clean_name, raw_content);
+    let bytes_written = bytes.len() as u64;
+
+    fs::write(&target_path, &bytes)
+        .map_err(|error| format!("Could not write '{}': {error}", target_path.display()))?;
+
+    let display_path = target_path.to_string_lossy().into_owned();
+    let display_dir = target_dir.to_string_lossy().into_owned();
+
+    Ok(CreatedFileInfo {
+        name: clean_name.clone(),
+        path: display_path.clone(),
+        directory: display_dir,
+        file_type,
+        bytes_written,
+        message: format!("Created {display_path}."),
+    })
+}
+
+#[cfg(test)]
+mod create_file_tests {
+    use super::*;
+
+    #[test]
+    fn validates_file_names() {
+        assert_eq!(validate_file_name("vedant.txt").unwrap(), "vedant.txt");
+        assert_eq!(validate_file_name(" report.docx ").unwrap(), "report.docx");
+        assert!(validate_file_name("").is_err());
+        assert!(validate_file_name("../secret.txt").is_err());
+        assert!(validate_file_name("CON.txt").is_err());
+        assert!(validate_file_name("malware.exe").is_err());
+        assert!(validate_file_name("bad:name.txt").is_err());
+    }
+
+    #[test]
+    fn parses_drive_shorthand() {
+        assert_eq!(parse_drive_shorthand("e drive"), Some(std::path::PathBuf::from("E:\\")));
+        assert_eq!(parse_drive_shorthand("E:"), Some(std::path::PathBuf::from("E:\\")));
+        assert_eq!(parse_drive_shorthand("E:\\"), Some(std::path::PathBuf::from("E:\\")));
+        assert_eq!(parse_drive_shorthand("drive d"), Some(std::path::PathBuf::from("D:\\")));
+        assert_eq!(
+            parse_drive_shorthand("e drive/notes"),
+            Some(std::path::PathBuf::from("E:\\notes"))
+        );
+    }
+
+    #[test]
+    fn blocks_protected_system_paths() {
+        #[cfg(target_os = "windows")]
+        {
+            assert!(is_protected_system_path(Path::new(r"C:\Windows\System32")));
+            assert!(is_protected_system_path(Path::new(r"C:\Program Files\App")));
+            assert!(!is_protected_system_path(Path::new(r"E:\notes")));
+        }
+    }
+
+    #[test]
+    fn creates_text_and_docx_files_in_temp_dir() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "flexiaura-create-file-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        let txt = create_file(
+            "abc.txt",
+            Some(temp_dir.to_str().unwrap()),
+            Some("hello world"),
+            Some(true),
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(&txt.path).unwrap(), "hello world");
+
+        let docx = create_file(
+            "notes.docx",
+            Some(temp_dir.to_str().unwrap()),
+            Some("Hello Word"),
+            Some(true),
+        )
+        .unwrap();
+        let docx_bytes = fs::read(&docx.path).unwrap();
+        assert!(docx_bytes.starts_with(b"PK\x03\x04"));
+
+        let duplicate = create_file(
+            "abc.txt",
+            Some(temp_dir.to_str().unwrap()),
+            Some("overwrite attempt"),
+            Some(false),
+        );
+        assert!(duplicate.is_err());
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
 }

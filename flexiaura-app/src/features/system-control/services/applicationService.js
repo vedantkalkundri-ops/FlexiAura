@@ -9,3 +9,21 @@ export async function launchApplication(appId) {
     throw error;
   }
 }
+
+export async function playSpotify({ query, uri = null }) {
+  try {
+    return await invoke("play_spotify", { query, uri });
+  } catch (error) {
+    console.error("Failed to play on Spotify:", error);
+    throw error;
+  }
+}
+
+export async function openUrl(url) {
+  try {
+    return await invoke("open_url", { url });
+  } catch (error) {
+    console.error("Failed to open URL:", error);
+    throw error;
+  }
+}

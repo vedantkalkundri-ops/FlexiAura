@@ -82,3 +82,22 @@ export async function readImagePreview(path) {
     throw error;
   }
 }
+
+export async function createFile({
+  fileName,
+  location = null,
+  content = "",
+  overwrite = false,
+}) {
+  try {
+    return await invoke("create_file", {
+      fileName,
+      location,
+      content,
+      overwrite,
+    });
+  } catch (error) {
+    console.error("File creation failed:", error);
+    throw error;
+  }
+}

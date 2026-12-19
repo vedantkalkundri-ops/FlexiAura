@@ -25,6 +25,7 @@ mod services {
     pub mod memory_service;
     pub mod cpu_service;
     pub mod application_service;
+    pub mod document_builder;
     pub mod file_service;
     pub mod permission_service;
     pub mod file_open_service;
@@ -128,10 +129,13 @@ pub fn run() {
             commands::memory::get_memory_info,
             commands::cpu::get_cpu_info,
             commands::applications::launch_application,
+            commands::applications::play_spotify,
+            commands::applications::open_url,
             commands::files::list_directory,
             commands::files::search_files,
             commands::files::read_text_preview,
             commands::files::read_image_preview,
+            commands::files::create_file,
             commands::permissions::approve_directory,
             commands::permissions::revoke_directory,
             commands::file_open::open_file,

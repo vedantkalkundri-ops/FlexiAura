@@ -4,6 +4,10 @@ import {
   sendChatMessage,
 } from "../services/aiService";
 import {
+  executeDesktopActions,
+  formatActionReply,
+} from "../../system-control/services/desktopActionService.js";
+import {
   collectDesktopContext,
   formatDesktopContextReply,
 } from "../../system-control/services/desktopContextService.js";
@@ -67,10 +71,18 @@ export function useAssistant({ initialSessionId } = {}) {
           signal: controller.signal,
         });
 
+        let finalAnswer = data.answer;
+        let actionResults = [];
+        if (Array.isArray(data.actions) && data.actions.length > 0) {
+          actionResults = await executeDesktopActions(data.actions);
+          finalAnswer = formatActionReply(data.answer, actionResults, data.actions);
+        }
+
         const assistantMessage = {
           id: createId(),
           role: "assistant",
-          content: data.answer,
+          content: finalAnswer,
+          ...(actionResults.length > 0 ? { actionResults } : {}),
         };
 
         setMessages((previous) => [...previous, assistantMessage]);

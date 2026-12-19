@@ -10,3 +10,14 @@ pub struct FileInfo {
     pub extension: Option<String>,
     pub modified_at: Option<u64>,
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedFileInfo {
+    pub name: String,
+    pub path: String,
+    pub directory: String,
+    pub file_type: String,
+    pub bytes_written: u64,
+    pub message: String,
+}

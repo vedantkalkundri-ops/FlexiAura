@@ -5,6 +5,7 @@ import {
   getGeminiModel,
 } from "../../config/gemini.js";
 import { logger } from "../../utils/logger.js";
+import { DESKTOP_ACTION_TOOL_DECLARATIONS } from "./desktopActions.js";
 
 let nextKeyIndex = 0;
 
@@ -69,7 +70,11 @@ function isRetryableWithAnotherKey(error) {
   return true;
 }
 
-export async function generateResponse({ contents, systemInstruction }) {
+export async function generateResponse({
+  contents,
+  systemInstruction,
+  tools = [{ functionDeclarations: DESKTOP_ACTION_TOOL_DECLARATIONS }],
+}) {
   const apiKeys = getGeminiApiKeys();
 
   if (apiKeys.length === 0) {
@@ -101,12 +106,18 @@ export async function generateResponse({ contents, systemInstruction }) {
             temperature: 0.7,
             maxOutputTokens: 2048,
             abortSignal: controller.signal,
+            ...(tools ? { tools } : {}),
           },
         });
 
-        const text = response.text?.trim();
+        const text = response.text?.trim() || "";
+        const functionCalls = Array.isArray(response.functionCalls) && response.functionCalls.length > 0
+          ? response.functionCalls
+          : (response.candidates?.[0]?.content?.parts || [])
+              .filter((part) => part?.functionCall)
+              .map((part) => part.functionCall);
 
-        if (!text) {
+        if (!text && functionCalls.length === 0) {
           throw createAiError(
             "AI_EMPTY_RESPONSE",
             "The AI service returned an empty response. Please try again.",
@@ -115,6 +126,7 @@ export async function generateResponse({ contents, systemInstruction }) {
 
         return {
           text,
+          functionCalls,
           model,
           usage: response.usageMetadata || null,
         };

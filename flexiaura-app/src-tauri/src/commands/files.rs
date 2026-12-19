@@ -1,7 +1,7 @@
 
 use tauri::State;
 
-use crate::models::file_info::FileInfo;
+use crate::models::file_info::{CreatedFileInfo, FileInfo};
 use crate::services::file_service;
 use crate::services::permission_service::ApprovedDirectories;
 use crate::models::image_preview::ImagePreview;
@@ -41,4 +41,19 @@ pub fn read_image_preview(
     approved: State<'_, ApprovedDirectories>,
 ) -> Result<ImagePreview, String> {
     file_service::read_image_preview(&path, approved.inner())
+}
+
+#[tauri::command]
+pub fn create_file(
+    file_name: String,
+    location: Option<String>,
+    content: Option<String>,
+    overwrite: Option<bool>,
+) -> Result<CreatedFileInfo, String> {
+    file_service::create_file(
+        &file_name,
+        location.as_deref(),
+        content.as_deref(),
+        overwrite,
+    )
 }

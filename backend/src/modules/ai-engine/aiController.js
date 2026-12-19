@@ -6,6 +6,11 @@ import {
 import { buildContents } from "../conversation/contextManager.js";
 import { getMessages } from "../conversation/historyManager.js";
 import { generateResponse } from "./aiService.js";
+import {
+  enrichDesktopActions,
+  normalizeDesktopActions,
+  summarizeRequestedActions,
+} from "./desktopActions.js";
 import { buildSystemPrompt } from "./promptBuilder.js";
 
 export async function chat(req, res, next) {
@@ -25,13 +30,21 @@ export async function chat(req, res, next) {
       systemInstruction: buildSystemPrompt(),
     });
 
-    appendExchange(sessionId, message, result.text);
+    const normalizedActions = normalizeDesktopActions(result.functionCalls);
+    const actions = await enrichDesktopActions(normalizedActions);
+    const answer =
+      result.text ||
+      summarizeRequestedActions(actions) ||
+      "I understood your request, please check your desktop app.";
+
+    appendExchange(sessionId, message, answer);
 
     return res.json({
       success: true,
-      answer: result.text,
+      answer,
       sessionId,
       model: result.model,
+      actions,
     });
   } catch (error) {
     return next(error);
