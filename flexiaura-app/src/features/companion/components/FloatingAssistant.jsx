@@ -327,7 +327,6 @@ function FloatingAssistant({
     textToSpeech.stop();
     wasSpeakingRef.current = false;
     setSpeakingMessageId(null);
-    wakeWord.pause();
     manualCaptureRef.current = true;
     if (!speech.startListening()) {
       manualCaptureRef.current = false;
@@ -395,6 +394,7 @@ function FloatingAssistant({
               ))}
               {assistant.isLoading && <div className="popup-message assistant">Aura is thinking…</div>}
               {assistant.error && <div className="popup-error" role="alert">{assistant.error.message}</div>}
+              {speech.error && <div className="popup-error" role="alert">{speech.error}</div>}
               {textToSpeech.error && <div className="popup-error" role="alert">{textToSpeech.error}</div>}
             </div>
           </div>
@@ -402,7 +402,7 @@ function FloatingAssistant({
           <div className="popup-input-area">
             <input
               type="text"
-              placeholder={speech.isListening ? "Listening…" : "Ask Aura anything…"}
+              placeholder={speech.isListening ? (speech.interimTranscript || "Listening…") : "Ask Aura anything…"}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Enter") void sendMessage(); }}

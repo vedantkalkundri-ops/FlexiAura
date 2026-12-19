@@ -161,10 +161,10 @@ export default function ConnectedChatPanel({ showHistory, setShowHistory, newCha
         voiceReplies={voiceReplies && textToSpeech.isSupported}
         onToggleVoiceReplies={() => setVoiceReplies((enabled) => !enabled)}
       />
-      {(assistant.error || error) && (
+      {(assistant.error || speech.error || error) && (
         <div className="chat-error" role="alert">
-          <span>{error || assistant.error?.message}</span>
-          <button type="button" onClick={() => { setError(""); assistant.clearError(); }}>Dismiss</button>
+          <span>{error || speech.error || assistant.error?.message}</span>
+          <button type="button" onClick={() => { setError(""); speech.clearError(); assistant.clearError(); }}>Dismiss</button>
         </div>
       )}
     </div>
