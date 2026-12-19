@@ -121,14 +121,39 @@ function validateDesktopContext(value) {
   return Object.keys(result).length > 0 ? result : null;
 }
 
+function validateScreenshot(value) {
+  if (value === undefined || value === null) return null;
+  const input = validateContextObject(value, "screenshot");
+  const allowedMimeTypes = new Set(["image/png"]);
+  const mimeType = validateContextString(input.mimeType, "screenshot.mimeType", 32);
+  const data = input.data;
+  const maxBase64Length = 14 * 1024 * 1024;
+
+  if (!allowedMimeTypes.has(mimeType)) {
+    throw createHttpError(400, "INVALID_SCREENSHOT", "Only PNG screenshots are supported.");
+  }
+  if (
+    typeof data !== "string" ||
+    data.length === 0 ||
+    data.length > maxBase64Length ||
+    data.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(data)
+  ) {
+    throw createHttpError(400, "INVALID_SCREENSHOT", "Screenshot data is invalid or too large.");
+  }
+
+  return { mimeType, data };
+}
+
 export function validateChatRequest(req, res, next) {
   try {
     const body = req.body || {};
     const sessionId = validateSessionId(body.sessionId, { required: false });
     const message = validateMessage(body.message);
     const desktopContext = validateDesktopContext(body.desktopContext);
+    const screenshot = validateScreenshot(body.screenshot);
 
-    req.validated = { sessionId, message, desktopContext };
+    req.validated = { sessionId, message, desktopContext, screenshot };
     return next();
   } catch (error) {
     return next(error);

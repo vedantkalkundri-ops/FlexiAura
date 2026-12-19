@@ -133,6 +133,7 @@ pub fn run() {
             commands::applications::open_url,
             commands::files::list_directory,
             commands::files::search_files,
+            commands::files::search_user_files,
             commands::files::read_text_preview,
             commands::files::read_image_preview,
             commands::files::create_file,

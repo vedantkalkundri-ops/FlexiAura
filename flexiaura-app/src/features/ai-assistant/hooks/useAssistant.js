@@ -11,6 +11,13 @@ import {
   collectDesktopContext,
   formatDesktopContextReply,
 } from "../../system-control/services/desktopContextService.js";
+import {
+  captureScreenForAnalysis,
+  formatFileSearchReply,
+  requestsScreenAnalysis,
+  searchForUserFile,
+  selectFileSearchRequest,
+} from "../../system-control/services/assistantDesktopTools.js";
 
 function createId() {
   if (globalThis.crypto?.randomUUID) {
@@ -57,8 +64,32 @@ export function useAssistant({ initialSessionId } = {}) {
       const controller = new AbortController();
       requestRef.current = controller;
       let desktopContext = null;
+      let screenshot = null;
 
       try {
+        const fileSearch = selectFileSearchRequest(message);
+        if (fileSearch) {
+          let reply;
+          if (!fileSearch.query || fileSearch.query.length < 2) {
+            reply = "What file or folder name should I search for? You can also tell me which folder or drive to search.";
+          } else {
+            const results = await searchForUserFile(fileSearch);
+            reply = formatFileSearchReply(fileSearch.query, results, fileSearch.scope);
+          }
+
+          const assistantMessage = {
+            id: createId(),
+            role: "assistant",
+            content: reply,
+          };
+          setMessages((previous) => [...previous, assistantMessage]);
+          return assistantMessage;
+        }
+
+        if (requestsScreenAnalysis(message)) {
+          screenshot = await captureScreenForAnalysis();
+        }
+
         desktopContext = await collectDesktopContext(message);
         if (controller.signal.aborted) {
           throw new DOMException("Request was cancelled.", "AbortError");
@@ -68,6 +99,7 @@ export function useAssistant({ initialSessionId } = {}) {
           sessionId,
           message,
           desktopContext,
+          screenshot,
           signal: controller.signal,
         });
 
@@ -90,6 +122,16 @@ export function useAssistant({ initialSessionId } = {}) {
       } catch (requestError) {
         if (requestError.name === "AbortError") {
           return null;
+        }
+
+        if (screenshot) {
+          const assistantMessage = {
+            id: createId(),
+            role: "assistant",
+            content: `I captured your ${screenshot.width}×${screenshot.height} screen, but couldn't analyze it: ${requestError.message || "the AI service is unavailable."}`,
+          };
+          setMessages((previous) => [...previous, assistantMessage]);
+          return assistantMessage;
         }
 
         if (desktopContext) {

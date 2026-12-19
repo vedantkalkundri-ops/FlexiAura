@@ -14,7 +14,7 @@ export function getAppConfig() {
   return {
     port: toInteger(process.env.PORT, 3000),
     corsOrigins: toOriginList(process.env.CORS_ORIGIN),
-    requestBodyLimit: process.env.REQUEST_BODY_LIMIT || "16kb",
+    requestBodyLimit: process.env.REQUEST_BODY_LIMIT || "16mb",
     maxMessageLength: toInteger(process.env.MAX_MESSAGE_LENGTH, 4000),
     maxHistoryMessages: toInteger(process.env.MAX_HISTORY_MESSAGES, 40),
     maxContextMessages: toInteger(process.env.MAX_CONTEXT_MESSAGES, 20),

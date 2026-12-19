@@ -28,6 +28,15 @@ pub fn search_files(
 }
 
 #[tauri::command]
+pub fn search_user_files(
+    query: String,
+    scope: Option<String>,
+    approved: State<'_, ApprovedDirectories>,
+) -> Result<Vec<FileInfo>, String> {
+    file_service::search_user_files(&query, scope.as_deref(), approved.inner())
+}
+
+#[tauri::command]
 pub fn read_text_preview(
     path: String,
     approved: State<'_, ApprovedDirectories>,

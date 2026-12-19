@@ -65,6 +65,15 @@ export async function searchFiles(path, query) {
   }
 }
 
+export async function searchUserFiles(query, scope = null) {
+  try {
+    return await invoke("search_user_files", { query, scope });
+  } catch (error) {
+    console.error("Assistant file search failed:", error);
+    throw error;
+  }
+}
+
 export async function readTextPreview(path) {
   try {
     return await invoke("read_text_preview", { path });

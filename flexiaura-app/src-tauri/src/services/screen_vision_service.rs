@@ -1,6 +1,7 @@
 use std::path::Path;
 use xcap::Monitor;
 use std::fs;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 
 use crate::models::screen_capture_info::ScreenCaptureInfo;
 
@@ -50,6 +51,7 @@ fn cleanup_old_screenshots(output_path: &Path) -> Result<(), String> {
 
 pub fn capture_primary_screen(
     output_path: &Path,
+    include_image_data: bool,
 ) -> Result<ScreenCaptureInfo, String> {
 
     let monitors = Monitor::all()
@@ -71,12 +73,21 @@ pub fn capture_primary_screen(
     image
         .save(output_path)
         .map_err(|error| format!("Unable to save screenshot: {error}"))?;
-        cleanup_old_screenshots(output_path)?;
+    cleanup_old_screenshots(output_path)?;
+
+    let image_data_base64 = if include_image_data {
+        let image_bytes = fs::read(output_path)
+            .map_err(|error| format!("Unable to read screenshot for analysis: {error}"))?;
+        Some(STANDARD.encode(image_bytes))
+    } else {
+        None
+    };
 
     Ok(ScreenCaptureInfo {
         image_path: output_path.to_string_lossy().into_owned(),
         width,
         height,
+        image_data_base64,
     })
 }
 

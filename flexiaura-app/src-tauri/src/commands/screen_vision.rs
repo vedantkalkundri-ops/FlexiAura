@@ -14,6 +14,7 @@ use crate::services::screen_permission_service::{
 #[tauri::command]
 pub fn capture_screen(permission: State<'_, ScreenCapturePermission>,
     app: tauri::AppHandle,
+    include_image_data: Option<bool>,
 ) -> Result<ScreenCaptureInfo, String> {
     
     screen_permission_service::check_permission(permission.inner())?;
@@ -35,7 +36,10 @@ pub fn capture_screen(permission: State<'_, ScreenCapturePermission>,
         format!("flexiaura-screenshot-{timestamp}.png")
     );
 
-    screen_vision_service::capture_primary_screen(&output_path)
+    screen_vision_service::capture_primary_screen(
+        &output_path,
+        include_image_data.unwrap_or(false),
+    )
 }
 
 use tauri::AppHandle;

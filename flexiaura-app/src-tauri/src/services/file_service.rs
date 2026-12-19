@@ -12,6 +12,7 @@ use crate::models::image_preview::ImagePreview;
 
 const MAX_SEARCH_RESULTS: usize = 1000;
 const MAX_SEARCH_DEPTH: usize = 20;
+const MAX_SEARCH_ENTRIES_VISITED: usize = 100_000;
 const MAX_QUERY_LENGTH: usize = 256;
 const MAX_IMAGE_PREVIEW_SIZE: u64 = 5 * 1024 * 1024;
 
@@ -159,12 +160,14 @@ pub fn search_files(
 
     let mut results = Vec::new();
 
+    let mut visited = 0;
     search_directory(
         &canonical_root,
         &canonical_root,
         &query.to_lowercase(),
         0,
         &mut results,
+        &mut visited,
     )?;
 
     results.sort_by(|a, b| {
@@ -176,14 +179,106 @@ pub fn search_files(
     Ok(results)
 }
 
+/// Search a user-requested directory, or common user folders plus folders
+/// already approved in the file manager. Only file and folder names are read.
+pub fn search_user_files(
+    query: &str,
+    scope: Option<&str>,
+    approved: &ApprovedDirectories,
+) -> Result<Vec<FileInfo>, String> {
+    let mut roots = Vec::new();
+
+    if let Some(scope) = scope.map(str::trim).filter(|scope| !scope.is_empty()) {
+        let requested = resolve_known_folder(scope)
+            .or_else(|| parse_drive_shorthand(scope))
+            .unwrap_or_else(|| Path::new(scope).to_path_buf());
+        let canonical = fs::canonicalize(&requested)
+            .map_err(|error| format!("Unable to open search folder: {error}"))?;
+        if !canonical.is_dir() {
+            return Err("The requested search location is not a folder.".to_string());
+        }
+        roots.push(canonical);
+    } else {
+        if let Some(path) = resolve_known_folder("home") {
+            if let Ok(canonical) = fs::canonicalize(path) {
+                if canonical.is_dir() && !roots.contains(&canonical) {
+                    roots.push(canonical);
+                }
+            }
+        }
+
+        for alias in ["desktop", "documents", "downloads", "pictures", "music", "videos"] {
+            if let Some(path) = resolve_known_folder(alias) {
+                if let Ok(canonical) = fs::canonicalize(path) {
+                    if canonical.is_dir() && !roots.contains(&canonical) {
+                        roots.push(canonical);
+                    }
+                }
+            }
+        }
+
+        let approved_roots = approved
+            .lock()
+            .map_err(|_| "Permission lock failed.".to_string())?
+            .clone();
+        for path in approved_roots {
+            if let Ok(canonical) = fs::canonicalize(path) {
+                if canonical.is_dir() && !roots.contains(&canonical) {
+                    roots.push(canonical);
+                }
+            }
+        }
+    }
+
+    if roots.is_empty() {
+        return Err("No searchable folders are available. Select a folder or specify a search location.".to_string());
+    }
+
+    let search_permissions = std::sync::Mutex::new(roots.clone());
+    let mut results = Vec::new();
+    let mut seen_paths = std::collections::HashSet::new();
+
+    for root in &roots {
+        let root_string = root
+            .to_str()
+            .ok_or("Invalid search folder path.")?;
+        let Ok(found) = search_files(root_string, query, &search_permissions) else {
+            continue;
+        };
+
+        for file in found {
+            if seen_paths.insert(file.path.to_lowercase()) {
+                results.push(file);
+                if results.len() >= 15 {
+                    break;
+                }
+            }
+        }
+        if results.len() >= 15 {
+            break;
+        }
+    }
+
+    results.sort_by(|a, b| {
+        b.is_directory
+            .cmp(&a.is_directory)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(results)
+}
+
 fn search_directory(
     directory: &Path,
     approved_root: &Path,
     query: &str,
     depth: usize,
     results: &mut Vec<FileInfo>,
+    visited: &mut usize,
 ) -> Result<(), String> {
-    if depth > MAX_SEARCH_DEPTH || results.len() >= MAX_SEARCH_RESULTS {
+    if depth > MAX_SEARCH_DEPTH
+        || results.len() >= MAX_SEARCH_RESULTS
+        || *visited >= MAX_SEARCH_ENTRIES_VISITED
+    {
         return Ok(());
     }
 
@@ -196,9 +291,11 @@ fn search_directory(
     };
 
     for entry in entries {
-        if results.len() >= MAX_SEARCH_RESULTS {
+        if results.len() >= MAX_SEARCH_RESULTS || *visited >= MAX_SEARCH_ENTRIES_VISITED {
             break;
         }
+
+        *visited += 1;
 
         let Ok(entry) = entry else {
             continue;
@@ -229,6 +326,15 @@ fn search_directory(
         let name = entry.file_name().to_string_lossy().into_owned();
         let is_directory = metadata.is_dir();
 
+        if is_directory
+            && matches!(
+                name.to_lowercase().as_str(),
+                "appdata" | ".cache" | "$recycle.bin" | "system volume information"
+            )
+        {
+            continue;
+        }
+
         if name.to_lowercase().contains(query) {
             results.push(FileInfo {
                 name,
@@ -251,6 +357,7 @@ fn search_directory(
                 query,
                 depth + 1,
                 results,
+                visited,
             )?;
         }
     }
