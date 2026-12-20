@@ -137,6 +137,7 @@ pub fn run() {
             commands::files::read_text_preview,
             commands::files::read_image_preview,
             commands::files::create_file,
+            commands::files::open_desktop_file,
             commands::permissions::approve_directory,
             commands::permissions::revoke_directory,
             commands::file_open::open_file,

@@ -66,3 +66,11 @@ pub fn create_file(
         overwrite,
     )
 }
+
+#[tauri::command]
+pub fn open_desktop_file(
+    file_name: String,
+    location: Option<String>,
+) -> Result<String, String> {
+    file_service::open_desktop_file(&file_name, location.as_deref())
+}

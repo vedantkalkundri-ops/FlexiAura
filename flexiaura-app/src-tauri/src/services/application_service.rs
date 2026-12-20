@@ -300,9 +300,7 @@ pub fn play_spotify(query: &str, uri: Option<&str>) -> Result<SpotifyPlayResult,
     Ok(SpotifyPlayResult {
         played_directly: false,
         launched: search_uri,
-        message: format!(
-            "Opened Spotify search for \"{clean_query}\". Click Play to start it (add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to backend/.env for automatic direct playback)."
-        ),
+        message: format!("Opened Spotify search for \"{clean_query}\". Click Play to start it."),
     })
 }
 
@@ -313,7 +311,7 @@ pub fn open_url(url: &str) -> Result<String, String> {
     }
     open::that_detached(trimmed)
         .map_err(|error| format!("Could not open URL '{trimmed}': {error}"))?;
-    Ok(format!("Opened {trimmed}."))
+    Ok("Opened successfully.".to_string())
 }
 
 #[cfg(test)]

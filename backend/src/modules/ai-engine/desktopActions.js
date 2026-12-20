@@ -42,6 +42,27 @@ export const DESKTOP_ACTION_TOOL_DECLARATIONS = [
     },
   },
   {
+    name: "open_file",
+    description:
+      "Open an existing file on the user's computer (such as vedant.txt, report.docx, notes.pdf, image.png, etc.) with its default application. Always use open_file instead of open_application when the user names a file (especially anything with a file extension like .txt, .docx, .pdf, .csv, .jpg, etc.).",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        fileName: {
+          type: Type.STRING,
+          description:
+            "Exact file name including extension (e.g. 'vedant.txt', 'report.docx') or full absolute file path if provided.",
+        },
+        location: {
+          type: Type.STRING,
+          description:
+            "Folder containing the file such as 'desktop', 'documents', 'downloads', 'E:\\', 'e drive', 'desktop/notes', or a full folder path. Defaults to 'desktop' if omitted.",
+        },
+      },
+      required: ["fileName"],
+    },
+  },
+  {
     name: "open_application",
     description:
       "Open or launch an installed desktop application on the user's computer (for example Spotify, Chrome, Edge, VS Code, Notepad, Calculator, WhatsApp, Discord, Word, Excel, PowerPoint, VLC, File Explorer, Settings, etc.).",
@@ -59,7 +80,7 @@ export const DESKTOP_ACTION_TOOL_DECLARATIONS = [
   {
     name: "play_spotify",
     description:
-      "Play a song, artist, album, or playlist on the Spotify desktop app. Use this whenever the user asks to play music on Spotify.",
+      "Play a song, artist, album, or playlist on the Spotify desktop app. Use this when the user asks to play on Spotify or asks to play music without specifying another platform such as YouTube.",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -74,7 +95,7 @@ export const DESKTOP_ACTION_TOOL_DECLARATIONS = [
   {
     name: "open_url",
     description:
-      "Open an http:// or https:// website URL in the user's default web browser when explicitly requested.",
+      "Open an http:// or https:// website URL in the user's default web browser when explicitly requested (including YouTube search URLs like https://www.youtube.com/results?search_query=... when the user asks to open or play something on YouTube).",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -110,7 +131,8 @@ export function normalizeDesktopActions(functionCalls = []) {
 
   const actions = [];
 
-  for (const call of functionCalls.slice(0, MAX_ACTIONS_PER_TURN)) {
+  for (const call of functionCalls) {
+    if (actions.length >= MAX_ACTIONS_PER_TURN) break;
     const name = call?.name;
     const args = call?.args && typeof call.args === "object" ? call.args : {};
 
@@ -128,6 +150,18 @@ export function normalizeDesktopActions(functionCalls = []) {
         location,
         content,
         overwrite: Boolean(args.overwrite),
+      });
+      continue;
+    }
+
+    if (name === "open_file") {
+      const fileName = cleanString(args.fileName, MAX_FILE_NAME_LENGTH);
+      if (!fileName) continue;
+      const location = cleanString(args.location, MAX_LOCATION_LENGTH) || "desktop";
+      actions.push({
+        type: "open_file",
+        fileName,
+        location,
       });
       continue;
     }
@@ -278,7 +312,10 @@ export function summarizeRequestedActions(actions = []) {
   return actions
     .map((action) => {
       if (action.type === "create_file") {
-        return `Creating ${action.fileName} in ${action.location}...`;
+        return "Creating file...";
+      }
+      if (action.type === "open_file") {
+        return "Opening file...";
       }
       if (action.type === "open_application") {
         return `Opening ${action.appName}...`;
@@ -290,7 +327,7 @@ export function summarizeRequestedActions(actions = []) {
         return `Playing ${label} on Spotify...`;
       }
       if (action.type === "open_url") {
-        return `Opening ${action.url}...`;
+        return "Opening website...";
       }
       return "";
     })

@@ -1,5 +1,5 @@
 import { launchApplication, openUrl, playSpotify } from "./applicationService.js";
-import { createFile } from "./fileService.js";
+import { createFile, openDesktopFile } from "./fileService.js";
 
 export function isTauriRuntime() {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
@@ -15,7 +15,10 @@ function buildPendingSummary(actions = []) {
   return actions
     .map((action) => {
       if (action.type === "create_file") {
-        return `Creating ${action.fileName} in ${action.location}...`;
+        return "Creating file...";
+      }
+      if (action.type === "open_file") {
+        return "Opening file...";
       }
       if (action.type === "open_application") {
         return `Opening ${action.appName}...`;
@@ -27,7 +30,7 @@ function buildPendingSummary(actions = []) {
         return `Playing ${label} on Spotify...`;
       }
       if (action.type === "open_url") {
-        return `Opening ${action.url}...`;
+        return "Opening website...";
       }
       return "";
     })
@@ -62,7 +65,20 @@ export async function executeDesktopActions(actions = []) {
         results.push({
           ok: true,
           action,
-          message: created.message || `Created ${created.path}.`,
+          message: created.message || "File created successfully.",
+        });
+        continue;
+      }
+
+      if (action.type === "open_file") {
+        const message = await openDesktopFile({
+          fileName: action.fileName,
+          location: action.location,
+        });
+        results.push({
+          ok: true,
+          action,
+          message: typeof message === "string" ? message : "File opened successfully.",
         });
         continue;
       }
@@ -72,7 +88,7 @@ export async function executeDesktopActions(actions = []) {
         results.push({
           ok: true,
           action,
-          message: typeof message === "string" ? message : `Opened ${action.appName}.`,
+          message: typeof message === "string" ? message : "Opened successfully.",
         });
         continue;
       }
@@ -98,7 +114,7 @@ export async function executeDesktopActions(actions = []) {
         results.push({
           ok: true,
           action,
-          message: typeof message === "string" ? message : `Opened ${action.url}.`,
+          message: typeof message === "string" ? message : "Opened successfully.",
         });
       }
     } catch (error) {

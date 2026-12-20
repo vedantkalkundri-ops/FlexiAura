@@ -919,8 +919,80 @@ pub fn create_file(
         directory: display_dir,
         file_type,
         bytes_written,
-        message: format!("Created {display_path}."),
+        message: "File created successfully.".to_string(),
     })
+}
+
+pub fn open_desktop_file(
+    file_name: &str,
+    location: Option<&str>,
+) -> Result<String, String> {
+    let raw_name = file_name.trim().trim_matches('"').trim_matches('\'').trim();
+    if raw_name.is_empty() {
+        return Err("Please provide a file name to open.".to_string());
+    }
+
+    let raw_path = Path::new(raw_name);
+    let (target_path, display_name) = if raw_path.is_absolute() {
+        let name = raw_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| "Invalid file path.".to_string())?;
+        let clean_name = validate_file_name(name)?;
+        (raw_path.to_path_buf(), clean_name)
+    } else {
+        let clean_name = validate_file_name(raw_name)?;
+        let target_dir = resolve_target_directory(location)?;
+        (target_dir.join(&clean_name), clean_name)
+    };
+
+    if is_protected_system_path(&target_path) {
+        return Err("Refusing to open files inside a protected system folder.".to_string());
+    }
+
+    let resolved_path = if target_path.exists() {
+        target_path.clone()
+    } else if let Some(parent) = target_path.parent() {
+        if let Ok(entries) = fs::read_dir(parent) {
+            let wanted = display_name.to_ascii_lowercase();
+            let mut matched = None;
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy().to_ascii_lowercase() == wanted {
+                    matched = Some(entry.path());
+                    break;
+                }
+            }
+            matched.ok_or_else(|| {
+                format!(
+                    "Could not find '{}' in {}.",
+                    display_name,
+                    parent.display()
+                )
+            })?
+        } else {
+            return Err(format!(
+                "Could not find '{}' in {}.",
+                display_name,
+                parent.display()
+            ));
+        }
+    } else {
+        return Err(format!("Could not find '{}'.", display_name));
+    };
+
+    let metadata = fs::symlink_metadata(&resolved_path)
+        .map_err(|error| format!("Could not access '{display_name}': {error}"))?;
+    if metadata.file_type().is_symlink() {
+        return Err("Opening symbolic links is not supported.".to_string());
+    }
+    if !metadata.is_file() {
+        return Err(format!("'{display_name}' is not a file."));
+    }
+
+    open::that_detached(&resolved_path)
+        .map_err(|error| format!("Could not open '{display_name}': {error}"))?;
+
+    Ok("File opened successfully.".to_string())
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ test("tool declarations expose all supported desktop actions", () => {
   const names = DESKTOP_ACTION_TOOL_DECLARATIONS.map((tool) => tool.name);
   assert.deepEqual(names, [
     "create_file",
+    "open_file",
     "open_application",
     "play_spotify",
     "open_url",
@@ -23,6 +24,10 @@ test("normalizeDesktopActions validates and sanitizes Gemini function calls", ()
     {
       name: "create_file",
       args: { fileName: " vedant.txt ", location: "", content: "hello world" },
+    },
+    {
+      name: "open_file",
+      args: { fileName: " vedant.txt ", location: "desktop" },
     },
     {
       name: "open_application",
@@ -53,6 +58,11 @@ test("normalizeDesktopActions validates and sanitizes Gemini function calls", ()
       location: "desktop",
       content: "hello world",
       overwrite: false,
+    },
+    {
+      type: "open_file",
+      fileName: "vedant.txt",
+      location: "desktop",
     },
     {
       type: "open_application",

@@ -110,3 +110,15 @@ export async function createFile({
     throw error;
   }
 }
+
+export async function openDesktopFile({ fileName, location = null }) {
+  try {
+    return await invoke("open_desktop_file", {
+      fileName,
+      location,
+    });
+  } catch (error) {
+    console.error("Desktop file opening failed:", error);
+    throw error;
+  }
+}
