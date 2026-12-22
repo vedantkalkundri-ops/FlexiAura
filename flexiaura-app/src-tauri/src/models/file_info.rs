@@ -21,3 +21,12 @@ pub struct CreatedFileInfo {
     pub bytes_written: u64,
     pub message: String,
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadFileResult {
+    pub name: String,
+    pub file_type: String,
+    pub content: String,
+    pub truncated: bool,
+}

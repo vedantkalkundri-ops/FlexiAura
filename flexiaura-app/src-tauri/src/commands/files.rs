@@ -1,7 +1,7 @@
 
 use tauri::State;
 
-use crate::models::file_info::{CreatedFileInfo, FileInfo};
+use crate::models::file_info::{CreatedFileInfo, FileInfo, ReadFileResult};
 use crate::services::file_service;
 use crate::services::permission_service::ApprovedDirectories;
 use crate::models::image_preview::ImagePreview;
@@ -73,4 +73,12 @@ pub fn open_desktop_file(
     location: Option<String>,
 ) -> Result<String, String> {
     file_service::open_desktop_file(&file_name, location.as_deref())
+}
+
+#[tauri::command]
+pub fn read_desktop_file(
+    file_name: String,
+    location: Option<String>,
+) -> Result<ReadFileResult, String> {
+    file_service::read_desktop_file(&file_name, location.as_deref())
 }

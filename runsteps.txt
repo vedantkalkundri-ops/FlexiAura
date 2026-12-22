@@ -13,3 +13,5 @@ cd E:\FlexiAura\flexiaura-app
 npm run tauri dev
 
 The app should open. Send a chat message to verify AI replies. Press Ctrl+C in each terminal to stop the backend and app.
+
+

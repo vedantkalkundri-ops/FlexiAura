@@ -122,3 +122,15 @@ export async function openDesktopFile({ fileName, location = null }) {
     throw error;
   }
 }
+
+export async function readDesktopFile({ fileName, location = null }) {
+  try {
+    return await invoke("read_desktop_file", {
+      fileName,
+      location,
+    });
+  } catch (error) {
+    console.error("Desktop file reading failed:", error);
+    throw error;
+  }
+}

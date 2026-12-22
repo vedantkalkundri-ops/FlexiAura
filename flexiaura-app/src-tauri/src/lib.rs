@@ -26,6 +26,7 @@ mod services {
     pub mod cpu_service;
     pub mod application_service;
     pub mod document_builder;
+    pub mod document_reader;
     pub mod file_service;
     pub mod permission_service;
     pub mod file_open_service;
@@ -138,6 +139,7 @@ pub fn run() {
             commands::files::read_image_preview,
             commands::files::create_file,
             commands::files::open_desktop_file,
+            commands::files::read_desktop_file,
             commands::permissions::approve_directory,
             commands::permissions::revoke_directory,
             commands::file_open::open_file,

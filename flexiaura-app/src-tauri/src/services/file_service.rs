@@ -3,8 +3,9 @@ use std::fs;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-use crate::models::file_info::{CreatedFileInfo, FileInfo};
+use crate::models::file_info::{CreatedFileInfo, FileInfo, ReadFileResult};
 use crate::services::document_builder;
+use crate::services::document_reader;
 use crate::services::permission_service::ApprovedDirectories;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -923,62 +924,186 @@ pub fn create_file(
     })
 }
 
-pub fn open_desktop_file(
+const MAX_READ_FILE_BYTES: u64 = 15 * 1024 * 1024;
+const MAX_READ_OUTPUT_CHARS: usize = 12_000;
+const SENSITIVE_READ_EXTENSIONS: &[&str] = &[
+    "env", "pem", "key", "pfx", "p12", "kdbx",
+];
+
+fn normalize_lookup_key(raw: &str) -> String {
+    raw.trim()
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect()
+}
+
+fn extension_priority(ext: &str) -> i32 {
+    match ext {
+        "docx" => 10,
+        "pdf" => 9,
+        "txt" => 8,
+        "doc" => 7,
+        "rtf" => 6,
+        "md" => 5,
+        "csv" => 4,
+        "json" => 3,
+        _ => 1,
+    }
+}
+
+fn find_matching_file_in_dir(dir: &Path, query: &str) -> Option<std::path::PathBuf> {
+    let entries = fs::read_dir(dir).ok()?;
+    let wanted_lower = query.trim().to_ascii_lowercase();
+    let wanted_stem = Path::new(query.trim())
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(query.trim())
+        .to_ascii_lowercase();
+    let wanted_norm = normalize_lookup_key(&wanted_stem);
+    let has_explicit_ext = Path::new(query.trim()).extension().is_some();
+
+    let mut best: Option<(i32, i32, std::path::PathBuf)> = None;
+
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        let file_lower = file_name.to_ascii_lowercase();
+        let stem_lower = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&file_name)
+            .to_ascii_lowercase();
+        let ext_lower = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+
+        let score = if file_lower == wanted_lower {
+            100
+        } else if !has_explicit_ext && stem_lower == wanted_lower {
+            90
+        } else if !wanted_norm.is_empty() && normalize_lookup_key(&stem_lower) == wanted_norm {
+            80
+        } else if !has_explicit_ext
+            && !wanted_norm.is_empty()
+            && wanted_norm.len() >= 3
+            && normalize_lookup_key(&stem_lower).contains(&wanted_norm)
+        {
+            50
+        } else {
+            0
+        };
+
+        if score == 0 {
+            continue;
+        }
+
+        let ext_score = extension_priority(&ext_lower);
+        let replace = match &best {
+            None => true,
+            Some((best_score, best_ext, _)) => {
+                score > *best_score || (score == *best_score && ext_score > *best_ext)
+            }
+        };
+        if replace {
+            best = Some((score, ext_score, path));
+        }
+    }
+
+    best.map(|(_, _, path)| path)
+}
+
+fn resolve_desktop_file(
     file_name: &str,
     location: Option<&str>,
-) -> Result<String, String> {
+) -> Result<(std::path::PathBuf, String), String> {
     let raw_name = file_name.trim().trim_matches('"').trim_matches('\'').trim();
     if raw_name.is_empty() {
-        return Err("Please provide a file name to open.".to_string());
+        return Err("Please provide a file name.".to_string());
     }
 
     let raw_path = Path::new(raw_name);
-    let (target_path, display_name) = if raw_path.is_absolute() {
+    if raw_path.is_absolute() {
         let name = raw_path
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| "Invalid file path.".to_string())?;
         let clean_name = validate_file_name(name)?;
-        (raw_path.to_path_buf(), clean_name)
-    } else {
-        let clean_name = validate_file_name(raw_name)?;
-        let target_dir = resolve_target_directory(location)?;
-        (target_dir.join(&clean_name), clean_name)
-    };
-
-    if is_protected_system_path(&target_path) {
-        return Err("Refusing to open files inside a protected system folder.".to_string());
+        if is_protected_system_path(raw_path) {
+            return Err("Refusing to access files inside a protected system folder.".to_string());
+        }
+        if raw_path.is_file() {
+            return Ok((raw_path.to_path_buf(), clean_name));
+        }
+        if let Some(parent) = raw_path.parent() {
+            if let Some(matched) = find_matching_file_in_dir(parent, &clean_name) {
+                let matched_name = matched
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(&clean_name)
+                    .to_string();
+                return Ok((matched, matched_name));
+            }
+        }
+        return Err("Could not find that file.".to_string());
     }
 
-    let resolved_path = if target_path.exists() {
-        target_path.clone()
-    } else if let Some(parent) = target_path.parent() {
-        if let Ok(entries) = fs::read_dir(parent) {
-            let wanted = display_name.to_ascii_lowercase();
-            let mut matched = None;
-            for entry in entries.flatten() {
-                if entry.file_name().to_string_lossy().to_ascii_lowercase() == wanted {
-                    matched = Some(entry.path());
-                    break;
+    let clean_name = validate_file_name(raw_name)?;
+    let explicit_location = location
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let candidate_dirs = if let Some(loc) = explicit_location {
+        vec![resolve_target_directory(Some(loc))?]
+    } else {
+        let mut dirs = Vec::new();
+        for alias in ["desktop", "documents", "downloads"] {
+            if let Some(dir) = resolve_known_folder(alias) {
+                if !dirs.contains(&dir) {
+                    dirs.push(dir);
                 }
             }
-            matched.ok_or_else(|| {
-                format!(
-                    "Could not find '{}' in {}.",
-                    display_name,
-                    parent.display()
-                )
-            })?
-        } else {
-            return Err(format!(
-                "Could not find '{}' in {}.",
-                display_name,
-                parent.display()
-            ));
         }
-    } else {
-        return Err(format!("Could not find '{}'.", display_name));
+        if dirs.is_empty() {
+            return Err("Could not locate your Desktop, Documents, or Downloads folder.".to_string());
+        }
+        dirs
     };
+
+    for dir in &candidate_dirs {
+        if is_protected_system_path(dir) {
+            return Err("Refusing to access files inside a protected system folder.".to_string());
+        }
+        let exact = dir.join(&clean_name);
+        if exact.is_file() {
+            return Ok((exact, clean_name));
+        }
+        if let Some(matched) = find_matching_file_in_dir(dir, &clean_name) {
+            let matched_name = matched
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(&clean_name)
+                .to_string();
+            return Ok((matched, matched_name));
+        }
+    }
+
+    Err(format!("Could not find '{clean_name}' in the requested folder."))
+}
+
+pub fn open_desktop_file(
+    file_name: &str,
+    location: Option<&str>,
+) -> Result<String, String> {
+    let (resolved_path, display_name) = resolve_desktop_file(file_name, location)?;
 
     let metadata = fs::symlink_metadata(&resolved_path)
         .map_err(|error| format!("Could not access '{display_name}': {error}"))?;
@@ -993,6 +1118,103 @@ pub fn open_desktop_file(
         .map_err(|error| format!("Could not open '{display_name}': {error}"))?;
 
     Ok("File opened successfully.".to_string())
+}
+
+pub fn read_desktop_file(
+    file_name: &str,
+    location: Option<&str>,
+) -> Result<ReadFileResult, String> {
+    let (resolved_path, display_name) = resolve_desktop_file(file_name, location)?;
+
+    let metadata = fs::symlink_metadata(&resolved_path)
+        .map_err(|error| format!("Could not access file: {error}"))?;
+    if metadata.file_type().is_symlink() {
+        return Err("Reading symbolic links is not supported.".to_string());
+    }
+    if !metadata.is_file() {
+        return Err("Selected path is not a file.".to_string());
+    }
+    if metadata.len() > MAX_READ_FILE_BYTES {
+        return Err("This file is too large to read aloud (maximum 15 MB).".to_string());
+    }
+
+    let ext = resolved_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let lower_name = display_name.to_ascii_lowercase();
+    if lower_name == ".env"
+        || lower_name.starts_with(".env.")
+        || SENSITIVE_READ_EXTENSIONS.contains(&ext.as_str())
+    {
+        return Err("Refusing to read sensitive credential or key files.".to_string());
+    }
+    if BLOCKED_CREATE_EXTENSIONS.contains(&ext.as_str()) {
+        return Err("Cannot read binary executable files.".to_string());
+    }
+
+    let bytes = fs::read(&resolved_path)
+        .map_err(|error| format!("Could not read file: {error}"))?;
+
+    let (raw_text, file_type) = match ext.as_str() {
+        "docx" => (
+            document_reader::extract_docx_text(&bytes)?,
+            "Word document".to_string(),
+        ),
+        "rtf" => (
+            document_reader::extract_rtf_text(&bytes)?,
+            "RTF document".to_string(),
+        ),
+        "doc" => {
+            if bytes.starts_with(b"{\\rtf") {
+                (
+                    document_reader::extract_rtf_text(&bytes)?,
+                    "Word document".to_string(),
+                )
+            } else {
+                return Err(
+                    "Legacy binary .doc files cannot be read directly. Save it as .docx or open it in Word.".to_string(),
+                );
+            }
+        }
+        "pdf" => (
+            document_reader::extract_pdf_text(&bytes)?,
+            "PDF document".to_string(),
+        ),
+        _ => {
+            let sample = &bytes[..bytes.len().min(4096)];
+            if sample.contains(&0) {
+                return Err("This file appears to be binary and cannot be read as text.".to_string());
+            }
+            let text = match String::from_utf8(bytes) {
+                Ok(utf8) => utf8,
+                Err(err) => String::from_utf8_lossy(&err.into_bytes()).into_owned(),
+            };
+            let label = if ext.is_empty() {
+                "file".to_string()
+            } else {
+                format!(".{ext} file")
+            };
+            (text, label)
+        }
+    };
+
+    let mut truncated = false;
+    let content = if raw_text.chars().count() > MAX_READ_OUTPUT_CHARS {
+        truncated = true;
+        raw_text.chars().take(MAX_READ_OUTPUT_CHARS).collect::<String>()
+    } else {
+        raw_text
+    };
+
+    Ok(ReadFileResult {
+        name: display_name,
+        file_type,
+        content,
+        truncated,
+    })
 }
 
 #[cfg(test)]
@@ -1067,6 +1289,25 @@ mod create_file_tests {
             Some(false),
         );
         assert!(duplicate.is_err());
+
+        // Smart lookup without extension and ignoring underscores/spaces
+        let tls = create_file(
+            "TLS_Report.docx",
+            Some(temp_dir.to_str().unwrap()),
+            Some("TLS handshake summary"),
+            Some(true),
+        )
+        .unwrap();
+        let read_exact_stem = read_desktop_file("TLS_Report", Some(temp_dir.to_str().unwrap())).unwrap();
+        assert_eq!(read_exact_stem.content, "TLS handshake summary");
+        assert_eq!(read_exact_stem.name, "TLS_Report.docx");
+
+        let read_fuzzy = read_desktop_file("tls report", Some(temp_dir.to_str().unwrap())).unwrap();
+        assert_eq!(read_fuzzy.content, "TLS handshake summary");
+        assert!(Path::new(&tls.path).exists());
+
+        let read_txt = read_desktop_file("abc.txt", Some(temp_dir.to_str().unwrap())).unwrap();
+        assert_eq!(read_txt.content, "hello world");
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

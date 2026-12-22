@@ -42,6 +42,27 @@ export const DESKTOP_ACTION_TOOL_DECLARATIONS = [
     },
   },
   {
+    name: "read_file",
+    description:
+      "Read and return the contents of a file on the user's computer (supports .txt, .docx, .doc, .rtf, .pdf, .md, .csv, .json, code files, etc.). Use this whenever the user asks to read, show, or check what is inside a file. The file name may omit the extension (for example 'TLS_Report' or 'vdd'). Leave location empty if the user did not specify one so Desktop, Documents, and Downloads are all searched.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        fileName: {
+          type: Type.STRING,
+          description:
+            "File name with or without extension (e.g. 'vdd.txt', 'TLS_Report', 'notes.docx') or full absolute file path if provided.",
+        },
+        location: {
+          type: Type.STRING,
+          description:
+            "Optional folder containing the file such as 'desktop', 'documents', 'downloads', 'E:\\', 'e drive', 'desktop/notes', or a full folder path. Leave empty if the user did not specify a location.",
+        },
+      },
+      required: ["fileName"],
+    },
+  },
+  {
     name: "open_file",
     description:
       "Open an existing file on the user's computer (such as vedant.txt, report.docx, notes.pdf, image.png, etc.) with its default application. Always use open_file instead of open_application when the user names a file (especially anything with a file extension like .txt, .docx, .pdf, .csv, .jpg, etc.).",
@@ -154,10 +175,22 @@ export function normalizeDesktopActions(functionCalls = []) {
       continue;
     }
 
+    if (name === "read_file") {
+      const fileName = cleanString(args.fileName, MAX_FILE_NAME_LENGTH);
+      if (!fileName) continue;
+      const location = cleanString(args.location, MAX_LOCATION_LENGTH);
+      actions.push({
+        type: "read_file",
+        fileName,
+        location,
+      });
+      continue;
+    }
+
     if (name === "open_file") {
       const fileName = cleanString(args.fileName, MAX_FILE_NAME_LENGTH);
       if (!fileName) continue;
-      const location = cleanString(args.location, MAX_LOCATION_LENGTH) || "desktop";
+      const location = cleanString(args.location, MAX_LOCATION_LENGTH);
       actions.push({
         type: "open_file",
         fileName,
@@ -313,6 +346,9 @@ export function summarizeRequestedActions(actions = []) {
     .map((action) => {
       if (action.type === "create_file") {
         return "Creating file...";
+      }
+      if (action.type === "read_file") {
+        return "Reading file...";
       }
       if (action.type === "open_file") {
         return "Opening file...";

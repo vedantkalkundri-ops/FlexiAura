@@ -11,16 +11,14 @@ function parseKeyList(value) {
     .filter(Boolean);
 }
 
+
 export function getGeminiApiKeys() {
   const multipleKeys = parseKeyList(process.env.GEMINI_API_KEYS);
-  const singleKey = (process.env.GEMINI_API_KEY || "").trim();
+  const singleKey = parseKeyList(process.env.GEMINI_API_KEY);
 
-  if (multipleKeys.length > 0) {
-    return [...new Set(multipleKeys)];
-  }
-
-  return singleKey ? [singleKey] : [];
+  return [...new Set([...multipleKeys, ...singleKey])];
 }
+
 
 export function getGeminiApiKey() {
   return getGeminiApiKeys()[0] || "";

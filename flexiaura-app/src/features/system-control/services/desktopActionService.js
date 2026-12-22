@@ -1,5 +1,5 @@
 import { launchApplication, openUrl, playSpotify } from "./applicationService.js";
-import { createFile, openDesktopFile } from "./fileService.js";
+import { createFile, openDesktopFile, readDesktopFile } from "./fileService.js";
 
 export function isTauriRuntime() {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
@@ -16,6 +16,9 @@ function buildPendingSummary(actions = []) {
     .map((action) => {
       if (action.type === "create_file") {
         return "Creating file...";
+      }
+      if (action.type === "read_file") {
+        return "Reading file...";
       }
       if (action.type === "open_file") {
         return "Opening file...";
@@ -70,10 +73,29 @@ export async function executeDesktopActions(actions = []) {
         continue;
       }
 
+      if (action.type === "read_file") {
+        const result = await readDesktopFile({
+          fileName: action.fileName,
+          location: action.location || null,
+        });
+        const text = (result?.content || "").trim();
+        const message = !text
+          ? "This file is empty."
+          : result?.truncated
+            ? `${text}\n\n(Content truncated because the file is long.)`
+            : text;
+        results.push({
+          ok: true,
+          action,
+          message,
+        });
+        continue;
+      }
+
       if (action.type === "open_file") {
         const message = await openDesktopFile({
           fileName: action.fileName,
-          location: action.location,
+          location: action.location || null,
         });
         results.push({
           ok: true,
